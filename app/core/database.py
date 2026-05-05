@@ -1,0 +1,24 @@
+from dataclasses import dataclass
+import os
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
+
+
+@dataclass(frozen=True)
+class DatabaseSettings:
+    database_url: str = os.getenv(
+        "DATABASE_URL",
+        "postgresql://smartcourse:smartcourse@postgres:5432/smartcourse",
+    )
+
+
+db_settings = DatabaseSettings()
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+engine = create_engine(db_settings.database_url, future=True)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

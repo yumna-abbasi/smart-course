@@ -5,7 +5,9 @@ description = "Minimal FastAPI app for smartcourse"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi",
-  "uvicorn[standard]"
+  "psycopg2-binary>=2.9.12",
+  "sqlalchemy>=2.0.49",
+  "uvicorn[standard]",
 ]
 
 [build-system]

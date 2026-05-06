@@ -1,1 +1,3 @@
-# Request/response schemas package.
+from app.schemas.user import UserRead
+
+__all__ = ["UserRead"]

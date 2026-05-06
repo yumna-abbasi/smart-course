@@ -2,7 +2,7 @@ from dataclasses import dataclass
 import os
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
 @dataclass(frozen=True)
@@ -22,3 +22,11 @@ class Base(DeclarativeBase):
 
 engine = create_engine(db_settings.database_url, future=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+def get_db():
+    db: Session = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()

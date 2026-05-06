@@ -1,9 +1,9 @@
-from typing import Optional, List
+from fastapi import FastAPI
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from app.api.users import router as users_router
 
 app = FastAPI()
+app.include_router(users_router)
 
 
 @app.get("/health")

@@ -40,6 +40,16 @@ Docker Compose stack:
 docker compose up -d api postgres redis
 ```
 
+- Fast API development loop (no rebuild needed for endpoint/code edits under `app/`):
+
+```bash
+# first time or after dependency/Dockerfile changes
+docker-compose up -d --build api postgres redis
+
+# normal code changes
+docker-compose restart api
+```
+
 - Start optional profile groups as needed:
 
 ```bash

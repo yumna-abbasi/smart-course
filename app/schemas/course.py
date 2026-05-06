@@ -36,7 +36,6 @@ class CourseCreate(BaseModel):
     thumbnail_s3_key: str | None = None
     max_enrollments: int | None = None
     has_prerequisites: bool = False
-    published_at: datetime | None = None
 
 
 class CourseUpdate(BaseModel):
@@ -48,7 +47,6 @@ class CourseUpdate(BaseModel):
     thumbnail_s3_key: str | None = None
     max_enrollments: int | None = None
     has_prerequisites: bool | None = None
-    published_at: datetime | None = None
 
 
 class ModuleRead(BaseModel):

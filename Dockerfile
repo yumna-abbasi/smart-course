@@ -6,8 +6,7 @@ WORKDIR /app
 # Copy dependency specs and install third-party dependencies first.
 # Project source is copied later and installed in a second sync step.
 COPY pyproject.toml uv.lock ./
-RUN python -m pip install --upgrade pip \
-    && pip install uv \
+RUN pip install --retries 10 --timeout 120 uv \
     && uv sync --frozen --no-install-project
 
 # Copy application source

@@ -1,3 +1,3 @@
-from app.schemas.user import UserRead
+from app.schemas.user import UserCreate, UserRead, UserUpdate
 
-__all__ = ["UserRead"]
+__all__ = ["UserCreate", "UserRead", "UserUpdate"]

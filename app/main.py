@@ -1,10 +1,13 @@
 from fastapi import FastAPI
+from fastapi.openapi.utils import get_openapi
 
 from app.api.courses import router as courses_router
 from app.api.lessons import router as lessons_router
 from app.api.modules import router as modules_router
 from app.api.users import router as users_router
+from app.core.config import settings
 from app.core.database import init_db
+from app.core.storage import ensure_bucket_exists
 
 app = FastAPI()
 app.include_router(users_router)
@@ -13,9 +16,74 @@ app.include_router(modules_router)
 app.include_router(lessons_router)
 
 
+def _patch_multipart_file_schema(openapi_schema: dict) -> None:
+    # Walk all path operations and normalize multipart file items for Swagger UI.
+    for path_item in openapi_schema.get("paths", {}).values():
+        for operation in path_item.values():
+            # Skip non-operation members.
+            if not isinstance(operation, dict):
+                continue
+            # Extract multipart request schema reference if present.
+            multipart_schema_ref = (
+                operation.get("requestBody", {})
+                .get("content", {})
+                .get("multipart/form-data", {})
+                .get("schema", {})
+                .get("$ref")
+            )
+            # Continue when operation has no multipart schema component.
+            if not multipart_schema_ref:
+                continue
+            # Resolve referenced component schema name.
+            schema_name = multipart_schema_ref.split("/")[-1]
+            # Load component body schema.
+            body_schema = (
+                openapi_schema.get("components", {})
+                .get("schemas", {})
+                .get(schema_name, {})
+            )
+            # Inspect each form field in the multipart schema.
+            for field_schema in body_schema.get("properties", {}).values():
+                # Find array fields whose item is represented as contentMediaType.
+                file_items = field_schema.get("items")
+                if (
+                    isinstance(file_items, dict)
+                    and file_items.get("type") == "string"
+                    and "contentMediaType" in file_items
+                ):
+                    # Convert to OpenAPI binary format so Swagger shows file picker.
+                    file_items["format"] = "binary"
+                    # Remove 3.1 media marker that older Swagger builds render poorly.
+                    file_items.pop("contentMediaType", None)
+
+
+def custom_openapi() -> dict:
+    # Reuse cached schema when already generated.
+    if app.openapi_schema:
+        return app.openapi_schema
+    # Generate default OpenAPI document from routes.
+    openapi_schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        description=app.description,
+        routes=app.routes,
+    )
+    # Patch multipart file schema so docs render true upload fields.
+    _patch_multipart_file_schema(openapi_schema)
+    # Cache and return the final OpenAPI schema.
+    app.openapi_schema = openapi_schema
+    return app.openapi_schema
+
+
+app.openapi = custom_openapi
+
+
 @app.on_event("startup")
 def on_startup() -> None:
+    # Ensure DB tables exist before serving requests.
     init_db()
+    # Ensure MinIO/S3 lesson bucket exists before uploads are attempted.
+    ensure_bucket_exists(settings.s3_lesson_bucket)
 
 
 @app.get("/health")

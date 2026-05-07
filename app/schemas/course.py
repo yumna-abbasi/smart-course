@@ -87,6 +87,7 @@ class LessonRead(BaseModel):
 class LessonCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    course_id: UUID
     module_id: UUID
     title: str
     order_index: int
@@ -95,6 +96,8 @@ class LessonCreate(BaseModel):
 class LessonUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    course_id: UUID | None = None
+    module_id: UUID | None = None
     title: str | None = None
     order_index: int | None = None
 

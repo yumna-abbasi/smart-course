@@ -12,6 +12,8 @@ services:
       S3_SECRET_ACCESS_KEY: minioadmin
       S3_REGION: us-east-1
       S3_LESSON_BUCKET: lesson-content
+      JWT_SECRET_KEY: change-me-in-env
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: 120
       REDIS_URL: redis://redis:6379/0
       MONGODB_URL: mongodb://mongodb:27017/smartcourse
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672//

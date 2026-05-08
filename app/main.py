@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
+from app.api.auth import router as auth_router
 from app.api.courses import router as courses_router
 from app.api.lessons import router as lessons_router
 from app.api.modules import router as modules_router
@@ -10,6 +11,7 @@ from app.core.database import init_db
 from app.core.storage import ensure_bucket_exists
 
 app = FastAPI()
+app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(courses_router)
 app.include_router(modules_router)

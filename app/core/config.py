@@ -18,6 +18,10 @@ class Settings:
     s3_region: str = os.getenv("S3_REGION", "us-east-1")
     # Default bucket used to store lesson content files.
     s3_lesson_bucket: str = os.getenv("S3_LESSON_BUCKET", "lesson-content")
+    # Secret used to sign and verify JWT access tokens.
+    jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "change-me-in-env")
+    # Access token lifetime in minutes.
+    jwt_access_token_expire_minutes: int = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "120"))
 
 
 settings = Settings()

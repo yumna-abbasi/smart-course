@@ -8,10 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.auth import require_instructor_or_admin
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.storage import ensure_bucket_exists, upload_lesson_file
-from app.models import Content, ContentProcessingStatus, Course, Lesson, Module
+from app.models import Content, ContentProcessingStatus, Course, Lesson, Module, User, UserRole
 from app.schemas import LessonRead
 
 router = APIRouter(prefix="/lessons", tags=["lessons"])
@@ -54,6 +55,26 @@ def _ensure_course_and_module_match(db: Session, course_id: UUID, module_id: UUI
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="module_id does not belong to the provided course_id",
         )
+
+
+def _ensure_can_write_course(db: Session, current_user: User, course_id: UUID) -> None:
+    if current_user.role == UserRole.admin:
+        return
+    course = db.get(Course, course_id)
+    if course is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    if course.instructor_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only modify lessons for your own courses",
+        )
+
+
+def _get_course_id_for_lesson(db: Session, lesson: Lesson) -> UUID:
+    module = db.get(Module, lesson.module_id)
+    if module is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Lesson module not found")
+    return module.course_id
 
 
 # Create a safe object key segment from an uploaded filename.
@@ -136,9 +157,11 @@ def create_lesson(
         description="Upload one or multiple files (.pdf, .docx)",
     ),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_instructor_or_admin),
 ) -> Lesson:
     # Validate course/module relationship from request body.
     _ensure_course_and_module_match(db, course_id, module_id)
+    _ensure_can_write_course(db, current_user, course_id)
     # Build lesson ORM object from form fields.
     lesson = Lesson(
         module_id=module_id,
@@ -189,9 +212,11 @@ def update_lesson(
         description="Upload one or multiple files (.pdf, .docx)",
     ),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_instructor_or_admin),
 ) -> Lesson:
     # Load current lesson row.
     lesson = _get_lesson_or_404(db, lesson_id)
+    _ensure_can_write_course(db, current_user, _get_course_id_for_lesson(db, lesson))
     # Require both course/module when changing module assignment.
     if (course_id is None) ^ (module_id is None):
         raise HTTPException(
@@ -201,6 +226,7 @@ def update_lesson(
     # Validate and apply module move when both ids are provided.
     if course_id is not None and module_id is not None:
         _ensure_course_and_module_match(db, course_id, module_id)
+        _ensure_can_write_course(db, current_user, course_id)
         lesson.module_id = module_id
 
     # Apply title update when provided.
@@ -232,9 +258,14 @@ def update_lesson(
 
 # Delete lesson row and return 204 when successful.
 @router.delete("/{lesson_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_lesson(lesson_id: UUID, db: Session = Depends(get_db)) -> Response:
+def delete_lesson(
+    lesson_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_instructor_or_admin),
+) -> Response:
     # Load current lesson row.
     lesson = _get_lesson_or_404(db, lesson_id)
+    _ensure_can_write_course(db, current_user, _get_course_id_for_lesson(db, lesson))
     # Mark lesson for deletion.
     db.delete(lesson)
     # Commit deletion.

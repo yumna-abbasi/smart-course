@@ -5,8 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.auth import require_instructor_or_admin
 from app.core.database import get_db
-from app.models import Course, User
+from app.models import Course, User, UserRole
 from app.schemas import CourseCreate, CourseRead, CourseUpdate
 
 router = APIRouter(prefix="/courses", tags=["courses"])
@@ -26,6 +27,22 @@ def _ensure_instructor_exists(db: Session, instructor_id: UUID) -> None:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid instructor_id: user not found",
         )
+    if user.role not in (UserRole.instructor, UserRole.admin):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="instructor_id must reference an instructor or admin user",
+        )
+
+
+def _ensure_can_write_course(current_user: User, course: Course) -> None:
+    if current_user.role == UserRole.admin:
+        return
+    if course.instructor_id == current_user.id:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="You can only modify your own courses",
+    )
 
 
 @router.get("", response_model=List[CourseRead])
@@ -34,7 +51,16 @@ def get_courses(db: Session = Depends(get_db)) -> List[Course]:
 
 
 @router.post("", response_model=CourseRead, status_code=status.HTTP_201_CREATED)
-def create_course(payload: CourseCreate, db: Session = Depends(get_db)) -> Course:
+def create_course(
+    payload: CourseCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_instructor_or_admin),
+) -> Course:
+    if current_user.role == UserRole.instructor and payload.instructor_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Instructors can only create courses for themselves",
+        )
     _ensure_instructor_exists(db, payload.instructor_id)
     course = Course(**payload.model_dump())
     db.add(course)
@@ -49,8 +75,14 @@ def get_course_by_id(course_id: UUID, db: Session = Depends(get_db)) -> Course:
 
 
 @router.put("/{course_id}", response_model=CourseRead)
-def update_course(course_id: UUID, payload: CourseUpdate, db: Session = Depends(get_db)) -> Course:
+def update_course(
+    course_id: UUID,
+    payload: CourseUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_instructor_or_admin),
+) -> Course:
     course = _get_course_or_404(db, course_id)
+    _ensure_can_write_course(current_user, course)
     changes = payload.model_dump(exclude_unset=True)
     for field, value in changes.items():
         setattr(course, field, value)
@@ -61,8 +93,13 @@ def update_course(course_id: UUID, payload: CourseUpdate, db: Session = Depends(
 
 
 @router.delete("/{course_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_course(course_id: UUID, db: Session = Depends(get_db)) -> Response:
+def delete_course(
+    course_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_instructor_or_admin),
+) -> Response:
     course = _get_course_or_404(db, course_id)
+    _ensure_can_write_course(current_user, course)
     db.delete(course)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

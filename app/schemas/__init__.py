@@ -1,3 +1,4 @@
+from app.schemas.auth import AccessTokenRead, LoginRequest
 from app.schemas.course import (
     ContentChunkCreate,
     ContentChunkRead,
@@ -23,6 +24,8 @@ from app.schemas.course import (
 from app.schemas.user import UserCreate, UserRead, UserUpdate
 
 __all__ = [
+    "AccessTokenRead",
+    "LoginRequest",
     "UserCreate",
     "UserRead",
     "UserUpdate",

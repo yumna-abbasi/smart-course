@@ -14,6 +14,7 @@ from app.schemas import ModuleCreate, ModuleRead, ModuleUpdate
 router = APIRouter(prefix="/modules", tags=["modules"])
 
 
+# Fetch a module by id and raise 404 when it does not exist.
 def _get_module_or_404(db: Session, module_id: UUID) -> Module:
     module = db.scalar(select(Module).where(Module.id == module_id))
     if module is None:
@@ -21,6 +22,7 @@ def _get_module_or_404(db: Session, module_id: UUID) -> Module:
     return module
 
 
+# Validate that the referenced course exists.
 def _ensure_course_exists(db: Session, course_id: UUID) -> None:
     course = db.get(Course, course_id)
     if course is None:
@@ -30,6 +32,7 @@ def _ensure_course_exists(db: Session, course_id: UUID) -> None:
         )
 
 
+# Enforce module write access against parent course ownership.
 def _ensure_can_write_course(db: Session, current_user: User, course_id: UUID) -> None:
     if current_user.role == UserRole.admin:
         return
@@ -43,11 +46,13 @@ def _ensure_can_write_course(db: Session, current_user: User, course_id: UUID) -
         )
 
 
+# Return all modules ordered by newest first.
 @router.get("", response_model=List[ModuleRead])
 def get_modules(db: Session = Depends(get_db)) -> List[Module]:
     return list(db.scalars(select(Module).order_by(Module.created_at.desc())).all())
 
 
+# Create a module after course existence and RBAC checks.
 @router.post("", response_model=ModuleRead, status_code=status.HTTP_201_CREATED)
 def create_module(
     payload: ModuleCreate,
@@ -70,11 +75,13 @@ def create_module(
     return module
 
 
+# Return one module by UUID.
 @router.get("/{module_id}", response_model=ModuleRead)
 def get_module_by_id(module_id: UUID, db: Session = Depends(get_db)) -> Module:
     return _get_module_or_404(db, module_id)
 
 
+# Update mutable fields on an existing module.
 @router.put("/{module_id}", response_model=ModuleRead)
 def update_module(
     module_id: UUID,
@@ -100,6 +107,7 @@ def update_module(
     return module
 
 
+# Delete a module by UUID when the actor is authorized.
 @router.delete("/{module_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_module(
     module_id: UUID,

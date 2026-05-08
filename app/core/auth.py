@@ -12,6 +12,7 @@ from app.models import User, UserRole
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+# Resolve and validate the authenticated user from bearer token.
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
@@ -41,6 +42,7 @@ def get_current_user(
     return user
 
 
+# Restrict access to instructor/admin roles.
 def require_instructor_or_admin(current_user: User = Depends(get_current_user)) -> User:
     if current_user.role in (UserRole.instructor, UserRole.admin):
         return current_user
@@ -50,6 +52,7 @@ def require_instructor_or_admin(current_user: User = Depends(get_current_user)) 
     )
 
 
+# Restrict access strictly to admin users.
 def require_admin(current_user: User = Depends(get_current_user)) -> User:
     if current_user.role == UserRole.admin:
         return current_user

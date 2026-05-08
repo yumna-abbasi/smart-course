@@ -15,6 +15,7 @@ from app.schemas import UserCreate, UserRead, UserUpdate
 router = APIRouter(prefix="/users", tags=["users"])
 
 
+# Fetch a user by id and raise 404 when not found.
 def _get_user_or_404(db: Session, user_id: UUID) -> User:
     user = db.scalar(select(User).where(User.id == user_id))
     if user is None:
@@ -22,6 +23,7 @@ def _get_user_or_404(db: Session, user_id: UUID) -> User:
     return user
 
 
+# Allow action only for self or admin users.
 def _ensure_self_or_admin(actor: User, target_user_id: UUID) -> None:
     if actor.id == target_user_id:
         return
@@ -30,11 +32,13 @@ def _ensure_self_or_admin(actor: User, target_user_id: UUID) -> None:
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions")
 
 
+# Return all users ordered by newest first (admin only).
 @router.get("", response_model=List[UserRead])
 def get_users(db: Session = Depends(get_db), _: User = Depends(require_admin)) -> List[User]:
     return list(db.scalars(select(User).order_by(User.created_at.desc())).all())
 
 
+# Create a new user record (admin only).
 @router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED)
 def create_user(
     payload: UserCreate,
@@ -59,6 +63,7 @@ def create_user(
     return user
 
 
+# Return one user by UUID for self/admin.
 @router.get("/{user_id}", response_model=UserRead)
 def get_user_by_id(
     user_id: UUID,
@@ -69,6 +74,7 @@ def get_user_by_id(
     return _get_user_or_404(db, user_id)
 
 
+# Update user profile fields with role-change restrictions.
 @router.put("/{user_id}", response_model=UserRead)
 def update_user(
     user_id: UUID,
@@ -98,6 +104,7 @@ def update_user(
     return user
 
 
+# Delete a user by UUID (admin only).
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(
     user_id: UUID,

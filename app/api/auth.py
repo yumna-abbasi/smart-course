@@ -11,6 +11,7 @@ from app.schemas import AccessTokenRead, LoginRequest, UserCreate, UserRead
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+# Register a new user account with hashed password storage.
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
 def register_user(payload: UserCreate, db: Session = Depends(get_db)) -> User:
     user = User(
@@ -32,6 +33,7 @@ def register_user(payload: UserCreate, db: Session = Depends(get_db)) -> User:
     return user
 
 
+# Authenticate user credentials and return a bearer access token.
 @router.post("/login", response_model=AccessTokenRead)
 def login_user(payload: LoginRequest, db: Session = Depends(get_db)) -> AccessTokenRead:
     user = db.scalar(select(User).where(User.email == payload.email))

@@ -18,6 +18,7 @@ app.include_router(modules_router)
 app.include_router(lessons_router)
 
 
+# Patch multipart request schemas so Swagger renders file inputs correctly.
 def _patch_multipart_file_schema(openapi_schema: dict) -> None:
     # Walk all path operations and normalize multipart file items for Swagger UI.
     for path_item in openapi_schema.get("paths", {}).values():
@@ -59,6 +60,7 @@ def _patch_multipart_file_schema(openapi_schema: dict) -> None:
                     file_items.pop("contentMediaType", None)
 
 
+# Build and cache a customized OpenAPI schema for this application.
 def custom_openapi() -> dict:
     # Reuse cached schema when already generated.
     if app.openapi_schema:
@@ -81,6 +83,7 @@ app.openapi = custom_openapi
 
 
 @app.on_event("startup")
+# Run startup initialization tasks for DB and storage dependencies.
 def on_startup() -> None:
     # Ensure DB tables exist before serving requests.
     init_db()
@@ -89,5 +92,6 @@ def on_startup() -> None:
 
 
 @app.get("/health")
+# Provide a lightweight health check endpoint.
 def health():
     return {"status": "ok"}

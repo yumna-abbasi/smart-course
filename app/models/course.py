@@ -81,6 +81,14 @@ class Course(Base):
         cascade="all, delete-orphan",
         foreign_keys="CoursePrerequisite.required_course_id",
     )
+    enrollments: Mapped[list["Enrollment"]] = relationship(
+        back_populates="course",
+        cascade="all, delete-orphan",
+    )
+    eligibility_checks: Mapped[list["EnrollmentEligibilityCheck"]] = relationship(
+        back_populates="course",
+        cascade="all, delete-orphan",
+    )
 
 
 class Module(Base):

@@ -10,6 +10,13 @@ from app.models.course import (
     PublishingJob,
     PublishingJobStatus,
 )
+from app.models.enrollment import (
+    Enrollment,
+    EnrollmentEligibilityCheck,
+    EnrollmentEvent,
+    EnrollmentEventType,
+    EnrollmentStatus,
+)
 from app.models.user import RefreshToken, User, UserProfile, UserRole
 
 __all__ = [
@@ -27,4 +34,9 @@ __all__ = [
     "PublishingJob",
     "PublishingJobStatus",
     "CoursePrerequisite",
+    "Enrollment",
+    "EnrollmentStatus",
+    "EnrollmentEligibilityCheck",
+    "EnrollmentEvent",
+    "EnrollmentEventType",
 ]

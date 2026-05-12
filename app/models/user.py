@@ -45,6 +45,14 @@ class User(Base):
         back_populates="user",
         cascade="all, delete-orphan",
     )
+    enrollments: Mapped[list["Enrollment"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    eligibility_checks: Mapped[list["EnrollmentEligibilityCheck"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
 
 class UserProfile(Base):

@@ -3,6 +3,7 @@ from fastapi.openapi.utils import get_openapi
 
 from app.api.auth import router as auth_router
 from app.api.courses import router as courses_router
+from app.api.enrollments import router as enrollments_router
 from app.api.lessons import router as lessons_router
 from app.api.modules import router as modules_router
 from app.api.users import router as users_router
@@ -14,6 +15,7 @@ app = FastAPI()
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(courses_router)
+app.include_router(enrollments_router)
 app.include_router(modules_router)
 app.include_router(lessons_router)
 

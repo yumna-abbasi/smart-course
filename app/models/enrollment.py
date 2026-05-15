@@ -23,7 +23,10 @@ class EnrollmentEventType(str, enum.Enum):
 
 class Enrollment(Base):
     __tablename__ = "enrollments"
-    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_enrollments_idempotency_key"),)
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_enrollments_idempotency_key"),
+        UniqueConstraint("user_id", "course_id", name="uq_enrollments_user_course"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(

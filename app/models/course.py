@@ -22,7 +22,7 @@ from app.core.database import Base
 
 class CourseStatus(str, enum.Enum):
     draft = "draft"
-    processing = "processing"
+    publishing = "publishing"
     published = "published"
     archived = "archived"
 

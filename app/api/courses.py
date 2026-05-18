@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import require_instructor_or_admin
 from app.core.database import get_db
-from app.models import Course, User, UserRole
+from app.models import Course, CourseStatus, User, UserRole
 from app.schemas import CourseCreate, CourseRead, CourseUpdate
 
 router = APIRouter(prefix="/courses", tags=["courses"])
@@ -94,6 +94,31 @@ def update_course(
     for field, value in changes.items():
         setattr(course, field, value)
 
+    db.commit()
+    db.refresh(course)
+    return course
+
+
+# Trigger publishing flow for a course.
+@router.post("/{course_id}/publish", response_model=CourseRead)
+def publish_course(
+    course_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_instructor_or_admin),
+) -> Course:
+    course = _get_course_or_404(db, course_id)
+    _ensure_can_write_course(current_user, course)
+
+    if course.status == CourseStatus.archived:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived courses cannot be published",
+        )
+    if course.status in (CourseStatus.publishing, CourseStatus.published):
+        return course
+
+    course.status = CourseStatus.publishing
+    course.published_at = None
     db.commit()
     db.refresh(course)
     return course

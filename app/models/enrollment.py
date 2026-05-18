@@ -51,6 +51,11 @@ class Enrollment(Base):
 
     user: Mapped["User"] = relationship(back_populates="enrollments")
     course: Mapped["Course"] = relationship(back_populates="enrollments")
+    learner_progress: Mapped["LearnerProgress | None"] = relationship(
+        back_populates="enrollment",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
     events: Mapped[list["EnrollmentEvent"]] = relationship(
         back_populates="enrollment",
         cascade="all, delete-orphan",

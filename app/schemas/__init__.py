@@ -22,6 +22,7 @@ from app.schemas.course import (
     PublishingJobUpdate,
 )
 from app.schemas.enrollment import EnrollmentCreate, EnrollmentRead
+from app.schemas.progress import ProgressRead, ProgressUpdate
 from app.schemas.user import UserCreate, UserRead, UserUpdate
 
 __all__ = [
@@ -52,4 +53,6 @@ __all__ = [
     "CoursePrerequisiteRead",
     "EnrollmentCreate",
     "EnrollmentRead",
+    "ProgressRead",
+    "ProgressUpdate",
 ]

@@ -6,6 +6,7 @@ from app.api.courses import router as courses_router
 from app.api.enrollments import router as enrollments_router
 from app.api.lessons import router as lessons_router
 from app.api.modules import router as modules_router
+from app.api.progress import router as progress_router
 from app.api.users import router as users_router
 from app.core.config import settings
 from app.core.database import init_db
@@ -16,6 +17,7 @@ app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(courses_router)
 app.include_router(enrollments_router)
+app.include_router(progress_router)
 app.include_router(modules_router)
 app.include_router(lessons_router)
 

@@ -89,6 +89,14 @@ class Course(Base):
         back_populates="course",
         cascade="all, delete-orphan",
     )
+    learner_progresses: Mapped[list["LearnerProgress"]] = relationship(
+        back_populates="course",
+        cascade="all, delete-orphan",
+    )
+    certificates: Mapped[list["Certificate"]] = relationship(
+        back_populates="course",
+        cascade="all, delete-orphan",
+    )
 
 
 class Module(Base):
@@ -125,6 +133,14 @@ class Lesson(Base):
 
     module: Mapped[Module] = relationship(back_populates="lessons")
     contents: Mapped[list["Content"]] = relationship(back_populates="lesson", cascade="all, delete-orphan")
+    lesson_completions: Mapped[list["LessonCompletion"]] = relationship(
+        back_populates="lesson",
+        cascade="all, delete-orphan",
+    )
+    quiz_attempts: Mapped[list["QuizAttempt"]] = relationship(
+        back_populates="lesson",
+        cascade="all, delete-orphan",
+    )
 
 
 class Content(Base):

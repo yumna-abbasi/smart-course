@@ -17,6 +17,12 @@ from app.models.enrollment import (
     EnrollmentEventType,
     EnrollmentStatus,
 )
+from app.models.progress import (
+    Certificate,
+    LearnerProgress,
+    LessonCompletion,
+    QuizAttempt,
+)
 from app.models.user import RefreshToken, User, UserProfile, UserRole
 
 __all__ = [
@@ -39,4 +45,8 @@ __all__ = [
     "EnrollmentEligibilityCheck",
     "EnrollmentEvent",
     "EnrollmentEventType",
+    "LearnerProgress",
+    "LessonCompletion",
+    "QuizAttempt",
+    "Certificate",
 ]

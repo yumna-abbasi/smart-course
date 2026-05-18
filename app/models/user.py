@@ -53,6 +53,14 @@ class User(Base):
         back_populates="user",
         cascade="all, delete-orphan",
     )
+    learner_progresses: Mapped[list["LearnerProgress"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    certificates: Mapped[list["Certificate"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
 
 class UserProfile(Base):

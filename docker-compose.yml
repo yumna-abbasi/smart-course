@@ -221,9 +221,11 @@ services:
       POSTGRES_USER: smartcourse
       POSTGRES_PWD: smartcourse
       POSTGRES_SEEDS: postgres
-      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development.yaml
+      DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/config/dynamicconfig/development-sql.yaml
     ports:
       - "7233:7233"
+    volumes:
+      - ./ops/temporal/dynamicconfig:/etc/temporal/config/dynamicconfig:ro
     networks:
       - smartcourse_net
     profiles: ["workflows"]

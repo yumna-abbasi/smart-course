@@ -25,6 +25,7 @@ class CourseStatus(str, enum.Enum):
     publishing = "publishing"
     published = "published"
     archived = "archived"
+    failed = "failed"  # Course publishing attempt failed terminal state.
 
 
 class PublishingJobStatus(str, enum.Enum):
@@ -58,6 +59,7 @@ class Course(Base):
     max_enrollments: Mapped[int | None] = mapped_column(Integer, nullable=True)
     has_prerequisites: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     published_at: Mapped[DateTime | None] = mapped_column(DateTime, nullable=True)
+    publish_failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)  # Persist latest publishing failure reason.
     created_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[DateTime] = mapped_column(
         DateTime,
@@ -71,6 +73,10 @@ class Course(Base):
         back_populates="course",
         cascade="all, delete-orphan",
     )
+    content_versions: Mapped[list["CourseContentVersion"]] = relationship(
+        back_populates="course",  # Map content-version rows back to owning course.
+        cascade="all, delete-orphan",  # Remove snapshots when course is deleted.
+    )  # End content-version relationship mapping.
     prerequisites: Mapped[list["CoursePrerequisite"]] = relationship(
         back_populates="course",
         cascade="all, delete-orphan",
@@ -207,6 +213,29 @@ class PublishingJob(Base):
     completed_at: Mapped[DateTime | None] = mapped_column(DateTime, nullable=True)
 
     course: Mapped[Course] = relationship(back_populates="publishing_jobs")
+
+
+class CourseContentVersion(Base):
+    __tablename__ = "course_content_versions"  # Store immutable publish-time content snapshots.
+    __table_args__ = (
+        UniqueConstraint(
+            "course_id",
+            "version_number",
+            name="uq_course_content_versions_course_version",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)  # Primary key for content version row.
+    course_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("courses.id", ondelete="CASCADE"),
+        nullable=False,
+    )  # Foreign key to owning course.
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False)  # Monotonic version counter per course.
+    content_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False)  # Serialized module/lesson/content snapshot.
+    created_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False, server_default=func.now())  # Snapshot creation timestamp.
+
+    course: Mapped[Course] = relationship(back_populates="content_versions")  # Reverse relationship to course.
 
 
 class CoursePrerequisite(Base):

@@ -1,13 +1,16 @@
 from typing import List
+import uuid  # Import uuid utilities for workflow-id generation.
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy.exc import IntegrityError  # Import DB integrity exception for conflict handling.
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_instructor_or_admin
 from app.core.database import get_db
-from app.models import Course, CourseStatus, User, UserRole
+from app.models import Course, CourseStatus, PublishingJob, PublishingJobStatus, User, UserRole  # Import course/publishing models and roles.
+from app.services.temporal import start_course_publishing_workflow  # Import Temporal workflow starter helper.
 from app.schemas import CourseCreate, CourseRead, CourseUpdate
 
 router = APIRouter(prefix="/courses", tags=["courses"])
@@ -101,7 +104,7 @@ def update_course(
 
 # Trigger publishing flow for a course.
 @router.post("/{course_id}/publish", response_model=CourseRead)
-def publish_course(
+async def publish_course(  # Make publish endpoint async so workflow startup can be awaited.
     course_id: UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_instructor_or_admin),
@@ -117,11 +120,42 @@ def publish_course(
     if course.status in (CourseStatus.publishing, CourseStatus.published):
         return course
 
-    course.status = CourseStatus.publishing
-    course.published_at = None
-    db.commit()
-    db.refresh(course)
-    return course
+    workflow_id = f"course-publishing-{course.id}-{uuid.uuid4()}"  # Create unique Temporal workflow id per publish request.
+    course.status = CourseStatus.publishing  # Move course into publishing state before workflow starts.
+    course.published_at = None  # Clear any previous published timestamp before re-publishing.
+    course.publish_failure_reason = None  # Clear stale publish failure reason before new attempt.
+    publishing_job = PublishingJob(  # Create a publishing-job tracker row for this workflow run.
+        course_id=course.id,  # Associate tracker row with current course.
+        temporal_workflow_id=workflow_id,  # Persist Temporal workflow id for correlation.
+        status=PublishingJobStatus.queued,  # Mark job as queued until worker picks it up.
+    )  # End publishing-job construction.
+    db.add(publishing_job)  # Stage publishing-job row insert.
+    try:  # Try to persist course + publishing job state atomically.
+        db.commit()  # Commit pre-workflow publish state.
+    except IntegrityError:  # Catch duplicate/conflicting publish-job creation errors.
+        db.rollback()  # Roll back failed transaction.
+        raise HTTPException(  # Return API conflict response.
+            status_code=status.HTTP_409_CONFLICT,  # Use conflict status code for duplicate publish attempts.
+            detail="A publish workflow is already in progress for this course",  # Explain conflict reason.
+        )  # End conflict exception.
+    try:  # Try to start Temporal workflow execution.
+        await start_course_publishing_workflow(  # Start workflow asynchronously.
+            course_id=course.id,  # Pass target course id to workflow.
+            instructor_id=current_user.id,  # Pass actor id for ownership validation activity.
+            workflow_id=workflow_id,  # Pass workflow id for job correlation.
+        )  # End workflow start invocation.
+    except Exception as exc:  # Catch workflow startup failures.
+        course.status = CourseStatus.failed  # Mark course as failed when workflow could not be started.
+        course.publish_failure_reason = f"Failed to start publish workflow: {exc}"  # Persist startup failure reason.
+        publishing_job.status = PublishingJobStatus.failed  # Mark publishing-job tracker as failed.
+        publishing_job.error_details = {"reason": str(exc)}  # Store startup error details on publishing job.
+        db.commit()  # Persist failure transition state.
+        raise HTTPException(  # Return API service-unavailable response.
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,  # Use 503 when orchestration backend is unavailable.
+            detail="Failed to start publishing workflow",  # Explain failure reason to client.
+        )  # End service-unavailable exception.
+    db.refresh(course)  # Refresh course row before returning response.
+    return course  # Return updated course representation.
 
 
 # Delete a course by UUID when the actor is authorized.

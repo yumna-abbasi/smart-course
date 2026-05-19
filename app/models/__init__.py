@@ -3,6 +3,7 @@ from app.models.course import (
     ContentChunk,
     ContentProcessingStatus,
     Course,
+    CourseContentVersion,  # Export course content version model.
     CoursePrerequisite,
     CourseStatus,
     Lesson,
@@ -31,6 +32,7 @@ __all__ = [
     "RefreshToken",
     "UserRole",
     "Course",
+    "CourseContentVersion",  # Expose content version symbol to metadata importers.
     "CourseStatus",
     "Module",
     "Lesson",

@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
+import asyncio  # Import asyncio to manage background Temporal worker task lifecycle.
 
 from app.api.auth import router as auth_router
 from app.api.courses import router as courses_router
@@ -11,6 +12,7 @@ from app.api.users import router as users_router
 from app.core.config import settings
 from app.core.database import init_db
 from app.core.storage import ensure_bucket_exists
+from app.services.temporal_worker import run_course_publishing_worker  # Import Temporal worker coroutine.
 
 app = FastAPI()
 app.include_router(auth_router)
@@ -93,6 +95,30 @@ def on_startup() -> None:
     init_db()
     # Ensure MinIO/S3 lesson bucket exists before uploads are attempted.
     ensure_bucket_exists(settings.s3_lesson_bucket)
+
+
+@app.on_event("startup")
+# Start Temporal worker loop for course publishing workflows.
+async def on_startup_temporal_worker() -> None:
+    # Run worker as a background task tied to application lifecycle.
+    app.state.temporal_worker_task = asyncio.create_task(run_course_publishing_worker())
+
+
+@app.on_event("shutdown")
+# Stop Temporal worker background task gracefully during shutdown.
+async def on_shutdown_temporal_worker() -> None:
+    # Read the background worker task from application state.
+    worker_task = getattr(app.state, "temporal_worker_task", None)
+    # No-op when startup did not create a task.
+    if worker_task is None:
+        return
+    # Request cooperative cancellation of the worker task.
+    worker_task.cancel()
+    # Await cancellation completion while suppressing cancellation bubble.
+    try:
+        await worker_task
+    except Exception:
+        pass
 
 
 @app.get("/health")

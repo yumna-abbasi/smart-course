@@ -22,6 +22,10 @@ class Settings:
     jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "change-me-in-env")
     # Access token lifetime in minutes.
     jwt_access_token_expire_minutes: int = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "120"))
+    # Temporal frontend address used by workflow client/worker.
+    temporal_server_url: str = os.getenv("TEMPORAL_SERVER_URL", "temporal:7233")  # Read Temporal endpoint from environment.
+    # Temporal task queue name used by course-publishing workers.
+    temporal_task_queue: str = os.getenv("TEMPORAL_TASK_QUEUE", "course-publishing")  # Read Temporal task queue from environment.
 
 
 settings = Settings()

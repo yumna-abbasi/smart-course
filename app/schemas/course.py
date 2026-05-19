@@ -22,6 +22,7 @@ class CourseRead(BaseModel):
     max_enrollments: int | None
     has_prerequisites: bool
     published_at: datetime | None
+    publish_failure_reason: str | None  # Surface latest publishing failure reason in API response.
     created_at: datetime
     updated_at: datetime
 

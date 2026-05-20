@@ -1,4 +1,5 @@
 from datetime import datetime
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -8,9 +9,11 @@ from sqlalchemy.orm import Session
 from app.core.auth import get_current_user
 from app.core.database import get_db
 from app.models import Enrollment, EnrollmentStatus, LearnerProgress, User, UserRole
+from app.services.kafka_bus import EVENT_COURSE_COMPLETED, EVENT_PROGRESS_UPDATED, publish_domain_event
 from app.schemas import ProgressRead, ProgressUpdate
 
 router = APIRouter(tags=["progress"])
+logger = logging.getLogger(__name__)
 
 
 # Ensure target student progress is readable by self, instructor, or admin.
@@ -83,7 +86,7 @@ def get_progress_by_student_course(
 
 # Update a learner progress record by progress id (enrollment id).
 @router.put("/progress/{progress_id}", response_model=ProgressRead)
-def update_progress(
+async def update_progress(
     progress_id: UUID,
     payload: ProgressUpdate,
     db: Session = Depends(get_db),
@@ -125,5 +128,30 @@ def update_progress(
     db.commit()
     db.refresh(progress)
     db.refresh(enrollment)
+    try:
+        event_payload = {
+            "progress_id": str(progress.enrollment_id),
+            "enrollment_id": str(enrollment.id),
+            "user_id": str(enrollment.user_id),
+            "course_id": str(enrollment.course_id),
+            "status": enrollment.status.value,
+            "completion_percentage": progress.completion_percentage,
+            "completed_at": enrollment.completed_at.isoformat() if enrollment.completed_at else None,
+        }
+        await publish_domain_event(
+            event_type=EVENT_PROGRESS_UPDATED,
+            source_service="Progress Service",
+            key=str(progress.enrollment_id),
+            payload=event_payload,
+        )
+        if enrollment.status == EnrollmentStatus.completed:
+            await publish_domain_event(
+                event_type=EVENT_COURSE_COMPLETED,
+                source_service="Progress Service",
+                key=str(progress.enrollment_id),
+                payload=event_payload,
+            )
+    except Exception:
+        logger.exception("Failed to publish progress events for progress_id=%s", progress.enrollment_id)
 
     return _to_progress_read(enrollment, progress)

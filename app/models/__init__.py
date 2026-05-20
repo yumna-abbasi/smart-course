@@ -18,6 +18,21 @@ from app.models.enrollment import (
     EnrollmentEventType,
     EnrollmentStatus,
 )
+from app.models.analytics import (
+    AnalyticsFailedEventLog,  # Export analytics failed-event log model.
+    CompletionFact,  # Export completion fact model.
+    EnrollmentFact,  # Export enrollment fact model.
+    LessonActivityFact,  # Export lesson activity fact model.
+    PlatformMetricSnapshot,  # Export platform metric snapshot model.
+)
+from app.models.notification import (
+    DeadLetterMessage,  # Export dead-letter message model.
+    Notification,  # Export notification model.
+    NotificationChannel,  # Export notification channel enum.
+    NotificationStatus,  # Export notification status enum.
+    NotificationTemplate,  # Export notification template model.
+    WorkflowExecution,  # Export workflow execution model.
+)
 from app.models.progress import (
     Certificate,
     LearnerProgress,
@@ -47,6 +62,17 @@ __all__ = [
     "EnrollmentEligibilityCheck",
     "EnrollmentEvent",
     "EnrollmentEventType",
+    "EnrollmentFact",
+    "CompletionFact",
+    "LessonActivityFact",
+    "AnalyticsFailedEventLog",
+    "PlatformMetricSnapshot",
+    "NotificationTemplate",
+    "NotificationChannel",
+    "Notification",
+    "NotificationStatus",
+    "DeadLetterMessage",
+    "WorkflowExecution",
     "LearnerProgress",
     "LessonCompletion",
     "QuizAttempt",

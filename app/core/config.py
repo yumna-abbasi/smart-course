@@ -26,6 +26,12 @@ class Settings:
     temporal_server_url: str = os.getenv("TEMPORAL_SERVER_URL", "temporal:7233")  # Read Temporal endpoint from environment.
     # Temporal task queue name used by course-publishing workers.
     temporal_task_queue: str = os.getenv("TEMPORAL_TASK_QUEUE", "course-publishing")  # Read Temporal task queue from environment.
+    # Kafka bootstrap servers list used by producer/consumers.
+    kafka_bootstrap_servers: str = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
+    # Kafka consumer group id for analytics service.
+    kafka_analytics_group_id: str = os.getenv("KAFKA_ANALYTICS_GROUP_ID", "smartcourse-analytics")
+    # Kafka consumer group id for notification service.
+    kafka_notification_group_id: str = os.getenv("KAFKA_NOTIFICATION_GROUP_ID", "smartcourse-notifications")
 
 
 settings = Settings()

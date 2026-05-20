@@ -1,4 +1,5 @@
 from datetime import UTC, datetime  # Import timezone-aware datetime helpers for status timestamps.
+import logging
 from uuid import UUID  # Import UUID for id parsing from workflow payload strings.
 
 from sqlalchemy import func, select  # Import SQLAlchemy helpers for aggregate/select queries.
@@ -15,6 +16,9 @@ from app.models import (  # Import models required by course publishing activiti
     PublishingJob,  # Import publishing job model for workflow progress tracking.
     PublishingJobStatus,  # Import publishing job status enum for transitions.
 )  # End grouped model imports.
+from app.services.kafka_bus import EVENT_COURSE_PUBLISHED, publish_domain_event
+
+logger = logging.getLogger(__name__)
 
 
 def _get_publishing_job(db, course_id: UUID, workflow_id: str) -> PublishingJob | None:  # Resolve publishing job row by course/workflow ids.
@@ -168,6 +172,7 @@ async def finalize_course_publication(  # Finalize course/job state after workfl
     reason: str | None = None,  # Receive optional failure reason for failed publication.
 ) -> None:  # Return no value after state persistence.
     db = SessionLocal()  # Open a database session for final state update.
+    published_event_payload: dict | None = None
     try:  # Start guarded DB interaction block.
         parsed_course_id = UUID(course_id)  # Parse course uuid from workflow payload string.
         course = db.get(Course, parsed_course_id)  # Load course row for status transition.
@@ -178,6 +183,12 @@ async def finalize_course_publication(  # Finalize course/job state after workfl
                 course.status = CourseStatus.published  # Promote course status to published.
                 course.published_at = now_utc  # Set published timestamp.
                 course.publish_failure_reason = None  # Clear stale failure reason on success.
+                published_event_payload = {
+                    "course_id": str(course.id),
+                    "instructor_id": str(course.instructor_id),
+                    "status": course.status.value,
+                    "published_at": now_utc.isoformat(),
+                }
             else:  # Failure branch for publication completion.
                 course.status = CourseStatus.failed  # Mark course status as failed.
                 course.published_at = None  # Ensure published timestamp is cleared on failure.
@@ -193,3 +204,16 @@ async def finalize_course_publication(  # Finalize course/job state after workfl
         db.commit()  # Persist course/job terminal state updates.
     finally:  # Ensure DB session is always closed.
         db.close()  # Close activity DB session.
+    if ok and published_event_payload is not None:
+        try:
+            await publish_domain_event(
+                event_type=EVENT_COURSE_PUBLISHED,
+                source_service="Course Service",
+                key=published_event_payload["course_id"],
+                payload=published_event_payload,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to publish course.published event for course_id=%s",
+                published_event_payload["course_id"],
+            )

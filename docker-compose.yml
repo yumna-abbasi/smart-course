@@ -17,6 +17,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       MONGODB_URL: mongodb://mongodb:27017/smartcourse
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: rpc://
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       SCHEMA_REGISTRY_URL: http://schema-registry:8081
       TEMPORAL_SERVER_URL: temporal:7233
@@ -86,7 +88,7 @@ services:
     command: ["uv", "run", "celery", "-A", "app.worker.celery_app", "worker", "--loglevel=info"]
     environment:
       CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: rpc://
       DATABASE_URL: postgresql://smartcourse:smartcourse@postgres:5432/smartcourse
     depends_on:
       rabbitmq:
@@ -97,7 +99,7 @@ services:
         condition: service_healthy
     networks:
       - smartcourse_net
-    profiles: ["workers"]
+    profiles: ["workers", "workflows"]
 
   postgres:
     image: postgres:16-alpine
@@ -189,7 +191,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
-    profiles: ["workers", "messaging"]
+    profiles: ["workers", "messaging", "workflows"]
 
   zookeeper:
     image: confluentinc/cp-zookeeper:7.6.1

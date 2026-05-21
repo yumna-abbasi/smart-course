@@ -3,6 +3,7 @@ from fastapi.openapi.utils import get_openapi
 import asyncio  # Import asyncio to manage background Temporal worker task lifecycle.
 
 from app.api.auth import router as auth_router
+from app.api.analytics import router as analytics_router  # Import analytics API router.
 from app.api.courses import router as courses_router
 from app.api.enrollments import router as enrollments_router
 from app.api.lessons import router as lessons_router
@@ -17,6 +18,7 @@ from app.services.temporal_worker import run_course_publishing_worker  # Import 
 
 app = FastAPI()
 app.include_router(auth_router)
+app.include_router(analytics_router)  # Register analytics endpoints on the main application router.
 app.include_router(users_router)
 app.include_router(courses_router)
 app.include_router(enrollments_router)

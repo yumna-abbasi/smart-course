@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+import logging
 import uuid
 from typing import List
 from uuid import UUID
@@ -10,9 +12,15 @@ from sqlalchemy.orm import Session
 from app.core.auth import get_current_user, require_instructor_or_admin
 from app.core.database import get_db
 from app.models import Course, CourseStatus, Enrollment, EnrollmentStatus, User, UserRole
+from app.services.kafka_bus import (
+    EVENT_ENROLLMENT_CANCELLED,
+    EVENT_ENROLLMENT_CREATED,
+    publish_domain_event,
+)
 from app.schemas import EnrollmentCreate, EnrollmentRead
 
 router = APIRouter(tags=["enrollments"])
+logger = logging.getLogger(__name__)
 
 
 # Fetch enrollment by id and raise 404 when missing.
@@ -85,7 +93,7 @@ def _ensure_student_exists(db: Session, student_id: UUID) -> None:
 
 
 @router.post("/enrollments", response_model=EnrollmentRead, status_code=status.HTTP_201_CREATED)
-def create_enrollment(
+async def create_enrollment(
     payload: EnrollmentCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -108,6 +116,54 @@ def create_enrollment(
             detail="Enrollment already exists or idempotency key is duplicated",
         )
     db.refresh(enrollment)
+    try:
+        await publish_domain_event(
+            event_type=EVENT_ENROLLMENT_CREATED,
+            source_service="Enrollment Service",
+            key=str(enrollment.id),
+            payload={
+                "enrollment_id": str(enrollment.id),
+                "user_id": str(enrollment.user_id),
+                "course_id": str(enrollment.course_id),
+                "status": enrollment.status.value,
+                "enrolled_at": enrollment.enrolled_at.isoformat() if enrollment.enrolled_at else None,
+            },
+        )
+    except Exception:
+        logger.exception("Failed to publish enrollment.created event for enrollment_id=%s", enrollment.id)
+    return enrollment
+
+
+@router.put("/enrollments/{enrollment_id}/cancel", response_model=EnrollmentRead)
+async def cancel_enrollment(
+    enrollment_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Enrollment:
+    enrollment = _get_enrollment_or_404(db, enrollment_id)
+    if current_user.role == UserRole.student and enrollment.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions")
+    if enrollment.status in (EnrollmentStatus.dropped, EnrollmentStatus.refunded):
+        return enrollment
+    enrollment.status = EnrollmentStatus.dropped
+    enrollment.dropped_at = datetime.now(UTC).replace(tzinfo=None)
+    db.commit()
+    db.refresh(enrollment)
+    try:
+        await publish_domain_event(
+            event_type=EVENT_ENROLLMENT_CANCELLED,
+            source_service="Enrollment Service",
+            key=str(enrollment.id),
+            payload={
+                "enrollment_id": str(enrollment.id),
+                "user_id": str(enrollment.user_id),
+                "course_id": str(enrollment.course_id),
+                "status": enrollment.status.value,
+                "dropped_at": enrollment.dropped_at.isoformat() if enrollment.dropped_at else None,
+            },
+        )
+    except Exception:
+        logger.exception("Failed to publish enrollment.cancelled event for enrollment_id=%s", enrollment.id)
     return enrollment
 
 

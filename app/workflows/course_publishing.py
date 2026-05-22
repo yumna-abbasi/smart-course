@@ -3,6 +3,11 @@ from datetime import timedelta  # Import timedelta for activity timeout configur
 from temporalio import workflow  # Import Temporal workflow decorator/runtime APIs.
 
 with workflow.unsafe.imports_passed_through():  # Allow workflow module to reference non-deterministic imports through activities.
+    from app.activities.background_jobs import (  # Import Celery-triggering activities used by this workflow.
+        trigger_process_course_content_task,  # Import Celery activity wrapper for processing content.
+        trigger_send_notification_task,  # Import Celery activity wrapper for notifications.
+        trigger_upload_asset_to_s3_task,  # Import Celery activity wrapper for asset upload.
+    )  # End grouped Celery activity imports.
     from app.activities.course_publishing import (  # Import activity call targets used by this workflow.
         finalize_course_publication,  # Import finalizer activity to persist terminal state.
         prepare_course_content,  # Import content preparation activity.
@@ -38,6 +43,16 @@ class CoursePublishingWorkflow:  # Define course publishing orchestration workfl
                 args=[course_id],  # Pass preparation activity argument using SDK-compatible args list.
                 start_to_close_timeout=timedelta(minutes=5),  # Set preparation timeout.
             )  # End preparation activity invocation.
+            content_summary = await workflow.execute_activity(  # Process prepared content through Celery-backed task.
+                trigger_process_course_content_task,  # Call Temporal activity that dispatches process_course_content_task.
+                args=[course_id, preparation_result.get("content_version_id")],  # Pass identifiers needed by content processing task.
+                start_to_close_timeout=timedelta(minutes=5),  # Set processing timeout.
+            )  # End process-content activity invocation.
+            await workflow.execute_activity(  # Upload processing summary asset through Celery-backed task.
+                trigger_upload_asset_to_s3_task,  # Call Temporal activity that dispatches upload_asset_to_s3_task.
+                args=[course_id, content_summary],  # Pass course id and generated summary payload.
+                start_to_close_timeout=timedelta(minutes=5),  # Set upload timeout.
+            )  # End upload-asset activity invocation.
         except Exception as exc:  # Catch preparation failures to finalize failed state.
             await workflow.execute_activity(  # Persist failed terminal state when preparation crashes.
                 finalize_course_publication,  # Call finalizer activity.
@@ -50,6 +65,21 @@ class CoursePublishingWorkflow:  # Define course publishing orchestration workfl
             args=[course_id, workflow_id, True, None],  # Pass finalizer success arguments using SDK-compatible args list.
             start_to_close_timeout=timedelta(minutes=2),  # Set finalizer timeout.
         )  # End success finalizer invocation.
+        await workflow.execute_activity(  # Trigger notification delivery through Celery-backed task after successful publish.
+            trigger_send_notification_task,  # Call Temporal activity that dispatches send_notification_task.
+            args=[
+                actor_user_id,
+                "course.published",
+                {
+                    "course_id": course_id,
+                    "workflow_id": workflow_id,
+                    "content_version_id": preparation_result.get("content_version_id"),
+                    "version_number": preparation_result.get("version_number"),
+                },
+                "course.published",
+            ],  # Pass notification recipient/event/context/template.
+            start_to_close_timeout=timedelta(minutes=5),  # Set notification timeout.
+        )  # End send-notification activity invocation.
         return {  # Return success result payload.
             "ok": True,  # Report successful workflow completion.
             "content_version_id": preparation_result.get("content_version_id"),  # Surface created content version id.

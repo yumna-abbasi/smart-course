@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 import os
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text  # Import SQL text helper for cleanup statements.
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
@@ -28,6 +28,11 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 def init_db() -> None:
     # Import models so all table metadata is registered before create_all.
     import app.models  # noqa: F401
+
+    # Remove temporary consumer tables replaced by ERD-backed service tables.
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE IF EXISTS analytics_enrollment_metrics CASCADE"))  # Drop legacy temporary analytics table.
+        connection.execute(text("DROP TABLE IF EXISTS notifications CASCADE"))  # Drop legacy temporary notifications table.
 
     Base.metadata.create_all(bind=engine)
 

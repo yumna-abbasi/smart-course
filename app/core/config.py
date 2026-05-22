@@ -26,6 +26,18 @@ class Settings:
     temporal_server_url: str = os.getenv("TEMPORAL_SERVER_URL", "temporal:7233")  # Read Temporal endpoint from environment.
     # Temporal task queue name used by course-publishing workers.
     temporal_task_queue: str = os.getenv("TEMPORAL_TASK_QUEUE", "course-publishing")  # Read Temporal task queue from environment.
+    # Kafka bootstrap servers list used by producer/consumers.
+    kafka_bootstrap_servers: str = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
+    # Kafka consumer group id for analytics service.
+    kafka_analytics_group_id: str = os.getenv("KAFKA_ANALYTICS_GROUP_ID", "smartcourse-analytics")
+    # Kafka consumer group id for notification service.
+    kafka_notification_group_id: str = os.getenv("KAFKA_NOTIFICATION_GROUP_ID", "smartcourse-notifications")
+    # RabbitMQ broker URL used by Celery producer and workers.
+    celery_broker_url: str = os.getenv("CELERY_BROKER_URL", "amqp://guest:guest@rabbitmq:5672//")
+    # Result backend used for waiting on Celery task completion.
+    celery_result_backend: str = os.getenv("CELERY_RESULT_BACKEND", "rpc://")
+    # Default timeout (seconds) for Celery task completion waits from Temporal activities.
+    celery_task_timeout_seconds: int = int(os.getenv("CELERY_TASK_TIMEOUT_SECONDS", "300"))
 
 
 settings = Settings()

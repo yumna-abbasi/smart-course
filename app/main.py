@@ -3,6 +3,7 @@ from fastapi.openapi.utils import get_openapi
 import asyncio  # Import asyncio to manage background Temporal worker task lifecycle.
 
 from app.api.auth import router as auth_router
+from app.api.analytics import router as analytics_router  # Import analytics API router.
 from app.api.courses import router as courses_router
 from app.api.enrollments import router as enrollments_router
 from app.api.lessons import router as lessons_router
@@ -12,10 +13,12 @@ from app.api.users import router as users_router
 from app.core.config import settings
 from app.core.database import init_db
 from app.core.storage import ensure_bucket_exists
+from app.services.kafka_bus import start_kafka_producer, stop_kafka_producer  # Import Kafka producer lifecycle helpers.
 from app.services.temporal_worker import run_course_publishing_worker  # Import Temporal worker coroutine.
 
 app = FastAPI()
 app.include_router(auth_router)
+app.include_router(analytics_router)  # Register analytics endpoints on the main application router.
 app.include_router(users_router)
 app.include_router(courses_router)
 app.include_router(enrollments_router)
@@ -104,6 +107,12 @@ async def on_startup_temporal_worker() -> None:
     app.state.temporal_worker_task = asyncio.create_task(run_course_publishing_worker())
 
 
+@app.on_event("startup")
+# Start Kafka producer for domain-event publishing from API handlers.
+async def on_startup_kafka_producer() -> None:
+    await start_kafka_producer()
+
+
 @app.on_event("shutdown")
 # Stop Temporal worker background task gracefully during shutdown.
 async def on_shutdown_temporal_worker() -> None:
@@ -119,6 +128,12 @@ async def on_shutdown_temporal_worker() -> None:
         await worker_task
     except Exception:
         pass
+
+
+@app.on_event("shutdown")
+# Stop Kafka producer on application shutdown.
+async def on_shutdown_kafka_producer() -> None:
+    await stop_kafka_producer()
 
 
 @app.get("/health")

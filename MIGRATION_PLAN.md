@@ -20,9 +20,10 @@ independently.
 smartcourse/                          ← monorepo root
 ├── services/
 │   ├── user-service/                 ← /auth, /users, JWT issuance
-│   ├── course-service/               ← /courses, /modules, /lessons + Temporal publishing worker
+│   ├── course-service/               ← /courses, /modules, /lessons (Temporal client only)
+│   ├── orchestration-service/        ← Temporal worker: CoursePublishing + CourseCompletion workflows
 │   ├── enrollment-service/           ← /enrollments
-│   ├── progress-service/             ← /progress + Temporal completion worker
+│   ├── progress-service/             ← /progress (Temporal client only)
 │   ├── analytics-service/            ← /analytics + Kafka consumer
 │   └── notification-service/         ← Kafka consumer only, no HTTP API
 ├── shared/                           ← internal pip-installable library
@@ -84,15 +85,26 @@ Three cases require HTTP calls between services:
 directory with typed wrappers.
 
 ### 5. Temporal Worker Placement
-The `CoursePublishingWorkflow` worker lives inside **course-service**.  
-The `CourseCompletionWorkflow` worker lives inside **progress-service**.  
-Each service runs its own embedded Temporal worker on its own task queue. This is preferable to
-a single shared `temporal-worker` container because the workflows are tightly coupled to their
-domain's models and database.
+All Temporal workflow and activity code lives in the dedicated **orchestration-service**. This
+service has no HTTP API — it runs only the Temporal worker event loop. It hosts:
+
+- `CoursePublishingWorkflow` — validates, prepares, and publishes courses
+- `CourseCompletionWorkflow` — generates certificates and sends completion notifications
+
+**course-service** and **progress-service** each contain only a lightweight Temporal *client*
+(`services/temporal.py`) that starts workflow executions. They never register or run a worker.
+This separation means workflow logic can be scaled, deployed, and reasoned about independently
+from the HTTP API services that trigger it.
+
+The orchestration-service has direct database access to the `courses` PostgreSQL schema for
+activity DB reads/writes. This is pragmatic — it avoids round-trip HTTP calls inside Temporal
+activities, which would introduce retry complexity and tight service coupling.
 
 ### 6. Celery Workers
-Celery tasks for content processing and S3 upload belong to **course-service**.  
-Celery tasks for certificate generation belong to **progress-service**.  
+Celery tasks for content processing and S3 upload are *dispatched* from orchestration-service
+activities and *registered* in course-service (run as a separate celery-worker container).  
+Celery tasks for certificate generation are dispatched from orchestration-service and registered
+in progress-service.  
 Celery tasks for notification persistence belong to **notification-service**.  
 Each is run as a separate container using the same service image with a different `CMD` argument.
 
@@ -104,6 +116,7 @@ Each is run as a separate container using the same service image with a differen
 |---------|------|
 | user-service | 8001 |
 | course-service | 8002 |
+| orchestration-service | — (Temporal worker, no HTTP API) |
 | enrollment-service | 8003 |
 | progress-service | 8004 |
 | analytics-service | 8005 |
@@ -158,39 +171,71 @@ Each is run as a separate container using the same service image with a differen
 
 ---
 
-### Phase 2 — Course Service (~3 hours)
+### Phase 2 — Course Service (~2 hours)
 
-**Owns:** `/courses`, `/modules`, `/lessons` endpoints, S3 content uploads, course publishing
-workflow
+**Owns:** `/courses`, `/modules`, `/lessons` endpoints, S3 content uploads
+
+**Does NOT include:** Temporal worker, workflow definitions, or activity implementations.
+Course-service contains only the Temporal *client* to start workflow executions.
 
 **Source files to move:**
 - `app/api/courses.py`, `app/api/modules.py`, `app/api/lessons.py`
-- `app/models/course.py` — add `schema="courses"` to all tables; includes `Course`, `Module`,
-  `Lesson`, `Content`, `ContentChunk`, `PublishingJob`, `CourseContentVersion`,
-  `CoursePrerequisite`
+- `app/models/course.py` — add `schema="courses"` to all tables; remove cross-service
+  relationships (enrollments, learner_progresses, certificates, eligibility_checks)
 - `app/schemas/course.py`
-- `app/workflows/course_publishing.py`, `app/activities/course_publishing.py`
-- `app/activities/background_jobs.py` — the Temporal → Celery bridge
-- `app/worker/celery_app.py` — Celery instance configuration
-- `app/worker/tasks.py` — only `process_course_content_task` and `upload_asset_to_s3_task`
-- `app/services/temporal_worker.py` → `course-service/app/services/temporal_worker.py`
 - `app/core/storage.py` → `course-service/app/core/storage.py`
 
 **New files to create:**
-- `course-service/app/clients/kafka_producer.py` — publishes `course.published` event
-- `course-service/app/core/auth.py` — thin wrapper calling `smartcourse_shared.verify_token()`
-- `course-service/pyproject.toml` — adds `temporalio`, `celery`, `aiokafka`, `boto3`,
-  `smartcourse-shared`
-- `course-service/Dockerfile` — exposes port 8002; `CMD` arg selects `api` or `celery-worker`
+- `course-service/app/core/auth.py` — lightweight JWT-only auth returning `CurrentUser`
+  dataclass; no DB lookup (only user-service queries the users table)
+- `course-service/app/services/temporal.py` — Temporal *client* only: `start_course_publishing_workflow()`
+  and `start_course_completion_workflow()` using string-based workflow type names so no
+  import of workflow definitions is needed
+- `course-service/pyproject.toml` — deps: `fastapi`, `uvicorn`, `sqlalchemy`, `psycopg2-binary`,
+  `temporalio`, `boto3`, `smartcourse-shared`
+- `course-service/Dockerfile` — exposes port 8002
 
-**Key change:** The `instructor_id` column on `Course` is a plain UUID — no FK to the users
-table. The creation endpoint trusts the JWT `sub` claim for the instructor ID.
+**Key changes:**
+- `instructor_id` on `Course` is a plain UUID — no FK to the users table
+- `_ensure_instructor_exists()` removed — course-service trusts JWT `sub` claim for instructor validation
+- `get_current_user()` returns a lightweight `CurrentUser(id, role)` dataclass instead of a full ORM object
 
 **Depends on:** Phase 0
 
 ---
 
-### Phase 3 — Enrollment Service (~2 hours)
+### Phase 3 — Orchestration Service (~2 hours)
+
+**Owns:** All Temporal workflow and activity execution — no HTTP API
+
+**Source files to move:**
+- `app/workflows/course_publishing.py` → `orchestration-service/app/workflows/`
+- `app/workflows/course_completion.py` → `orchestration-service/app/workflows/`
+- `app/activities/course_publishing.py` → `orchestration-service/app/activities/`
+- `app/activities/background_jobs.py` → `orchestration-service/app/activities/`
+- `app/services/temporal_worker.py` → `orchestration-service/app/services/` (adapted)
+
+**New files to create:**
+- `orchestration-service/app/core/config.py` — DB URL, Temporal URL, Kafka bootstrap, RabbitMQ URL, S3 config
+- `orchestration-service/app/db/session.py` — SQLAlchemy engine + `SessionLocal` for direct courses schema access
+- `orchestration-service/app/models/course.py` — same schema="courses" models as course-service
+- `orchestration-service/app/services/kafka_producer.py` — `publish_domain_event()` for activities
+- `orchestration-service/app/services/celery_dispatcher.py` — dispatch Celery tasks from activities
+- `orchestration-service/app/worker/celery_app.py` — Celery app config (sends tasks; no tasks registered here)
+- `orchestration-service/app/main.py` — `asyncio.run(run_worker())` only; no FastAPI
+- `orchestration-service/pyproject.toml` — deps: `temporalio`, `sqlalchemy`, `psycopg2-binary`, `aiokafka`, `celery`, `smartcourse-shared`
+- `orchestration-service/Dockerfile` — no HTTP port; `CMD ["python", "-m", "app.main"]`
+
+**Key design decisions:**
+- Temporal task queue name `"course-publishing"` is unchanged — course-service client uses the same name
+- Activities access the `courses` PostgreSQL schema directly (same DB, separate connection)
+- No `init_db()` in orchestration-service — course-service creates the schema on startup
+
+**Depends on:** Phase 0, Phase 2
+
+---
+
+### Phase 4 — Enrollment Service (~2 hours)
 
 **Owns:** `/enrollments` endpoint, enrollment lifecycle, eligibility checking
 
@@ -216,17 +261,18 @@ available capacity before creating an enrollment.
 
 ---
 
-### Phase 4 — Progress Service (~2 hours)
+### Phase 5 — Progress Service (~2 hours)
 
-**Owns:** `/progress` endpoint, lesson completion, certificate generation, course completion
-workflow
+**Owns:** `/progress` endpoint, lesson completion, certificate generation
+
+**Does NOT include:** Temporal worker — progress-service contains only a lightweight Temporal
+*client* to start `CourseCompletionWorkflow` executions.
 
 **Source files to move:**
 - `app/api/progress.py`
 - `app/models/progress.py` — add `schema="progress"`; `enrollment_id`, `course_id`,
   `student_id` become plain UUIDs
 - `app/schemas/progress.py`
-- `app/workflows/course_completion.py`
 - `app/worker/tasks.py` — only `generate_certificate_task`
 
 **New files to create:**
@@ -234,18 +280,16 @@ workflow
   validation before accepting progress updates
 - `progress-service/app/clients/kafka_producer.py` — publishes `progress.updated`,
   `course.completed`
-- `progress-service/app/services/temporal_worker.py` — runs `CourseCompletionWorkflow` worker
-  on task queue `course-completion`
+- `progress-service/app/services/temporal.py` — Temporal *client* only: `start_course_completion_workflow()`
 - `progress-service/pyproject.toml` — adds `temporalio`, `celery`, `aiokafka`, `httpx`,
   `boto3`, `smartcourse-shared`
-- `progress-service/Dockerfile` — exposes port 8004; `CMD` selects `api`, `celery-worker`, or
-  `temporal-worker`
+- `progress-service/Dockerfile` — exposes port 8004; `CMD` selects `api` or `celery-worker`
 
-**Depends on:** Phase 0, Phase 3
+**Depends on:** Phase 0, Phase 4
 
 ---
 
-### Phase 5 — Analytics Service (~1.5 hours)
+### Phase 6 — Analytics Service (~1.5 hours)
 
 **Owns:** `/analytics` HTTP endpoints, Kafka consumer for fact ingestion
 
@@ -269,7 +313,7 @@ workflow
 
 ---
 
-### Phase 6 — Notification Service (~1 hour)
+### Phase 7 — Notification Service (~1 hour)
 
 **Owns:** Kafka consumer for notification events, notification persistence, delivery
 
@@ -288,11 +332,11 @@ workflow
 **Note:** This service has no HTTP API. It only consumes events and persists notification
 records. This is intentional.
 
-**Depends on:** Phase 0 (can be done in parallel with Phases 3 and 4)
+**Depends on:** Phase 0 (can be done in parallel with Phases 4 and 5)
 
 ---
 
-### Phase 7 — Root Docker Compose (~1.5 hours)
+### Phase 8 — Root Docker Compose (~1.5 hours)
 
 Write the root `docker-compose.yml` that:
 
@@ -303,14 +347,15 @@ Write the root `docker-compose.yml` that:
    - All services wait on `postgres` and `kafka`
    - `enrollment-service` waits on `course-service`
    - `progress-service` waits on `enrollment-service`
+   - `orchestration-service` waits on `course-service` (shares courses schema)
 5. Adds a `celery-worker` container for course-service and progress-service using the same image
    with a different `CMD`
 
-**Depends on:** Phases 1–6
+**Depends on:** Phases 1–7
 
 ---
 
-### Phase 8 — Database Schema Initialization (~30 minutes)
+### Phase 9 — Database Schema Initialization (~30 minutes)
 
 Each service's `init_db()` startup function must:
 
@@ -320,21 +365,24 @@ Each service's `init_db()` startup function must:
 Add a SQL initialization script at the `docker-compose.infra.yml` level to pre-create all
 schemas on first boot, so services don't race on startup.
 
-**Depends on:** Phase 7
+Note: `orchestration-service` does **not** run `init_db()` — it accesses the `courses` schema
+that is created and owned by `course-service`.
+
+**Depends on:** Phase 8
 
 ---
 
-### Phase 9 — Integration Testing (~2–3 hours)
+### Phase 10 — Integration Testing (~2–3 hours)
 
 1. `docker compose up` — start infrastructure, then all services
 2. Test the auth flow end-to-end: register → login → receive JWT
-3. Test course creation → publish → Temporal workflow fires → `course.published` event →
-   analytics and notification services consume it
+3. Test course creation → publish → Temporal workflow fires (picked up by orchestration-service
+   worker) → `course.published` event → analytics and notification services consume it
 4. Test enrollment → progress update → course completion → certificate generation
 5. Verify all Kafka events are produced and consumed correctly
 6. Fix any broken service URLs in environment variables or HTTP client wrappers
 
-**Depends on:** Phase 8
+**Depends on:** Phase 9
 
 ---
 
@@ -344,18 +392,19 @@ schemas on first boot, so services don't race on startup.
 |-------|-----------|-----------|------------|
 | 0 | Monorepo scaffolding + shared library | 1h | — |
 | 1 | user-service | 2h | Phase 0 |
-| 2 | course-service | 3h | Phase 0 |
-| 3 | enrollment-service | 2h | Phases 1, 2 |
-| 4 | progress-service | 2h | Phase 3 |
-| 5 | analytics-service | 1.5h | Phase 0 *(parallel with 3, 4)* |
-| 6 | notification-service | 1h | Phase 0 *(parallel with 3, 4)* |
-| 7 | Root docker-compose | 1.5h | Phases 1–6 |
-| 8 | DB schema initialization | 0.5h | Phase 7 |
-| 9 | Integration testing & fixes | 2–3h | Phase 8 |
+| 2 | course-service | 2h | Phase 0 |
+| 3 | orchestration-service | 2h | Phases 0, 2 |
+| 4 | enrollment-service | 2h | Phases 1, 2 |
+| 5 | progress-service | 2h | Phase 4 |
+| 6 | analytics-service | 1.5h | Phase 0 *(parallel with 4, 5)* |
+| 7 | notification-service | 1h | Phase 0 *(parallel with 4, 5)* |
+| 8 | Root docker-compose | 1.5h | Phases 1–7 |
+| 9 | DB schema initialization | 0.5h | Phase 8 |
+| 10 | Integration testing & fixes | 2–3h | Phase 9 |
 
-**Total: ~16–17 hours of focused work** (~2 working days)
+**Total: ~17–18 hours of focused work** (~2 working days)
 
-Phases 5 and 6 can be worked in parallel with Phases 3 and 4 since they have no HTTP
+Phases 6 and 7 can be worked in parallel with Phases 4 and 5 since they have no HTTP
 dependencies on other services.
 
 ---
@@ -377,6 +426,6 @@ dependencies on other services.
 | One FastAPI app with 8 routers | Six independent FastAPI apps (or consumer daemons) |
 | One shared SQLAlchemy `Base` | Six separate `Base` instances, one per service schema |
 | Cross-service SQLAlchemy FK joins | HTTP calls via `httpx` + plain UUID references |
-| Temporal worker embedded in API startup | Embedded in owning service (course, progress) |
+| Temporal worker embedded in API startup | Isolated in `orchestration-service` (no HTTP API) |
 | Kafka producer embedded in API startup | Embedded in each service that produces events |
 | Single shared `app/core/` | Duplicated per service; common parts extracted to `shared/` |

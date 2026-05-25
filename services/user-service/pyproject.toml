@@ -1,0 +1,19 @@
+[project]
+name = "user-service"
+version = "0.1.0"
+description = "SmartCourse — User Service (registration, login, JWT issuance, user management)"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi",
+  "uvicorn[standard]",
+  "sqlalchemy>=2.0.49",
+  "psycopg2-binary>=2.9.12",
+  "smartcourse-shared",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["app"]

@@ -112,6 +112,7 @@ async def create_enrollment(
                 "course_id": str(enrollment.course_id),
                 "status": enrollment.status.value,
                 "enrolled_at": enrollment.enrolled_at.isoformat() if enrollment.enrolled_at else None,
+                "instructor_id": course.get("instructor_id"),
             },
         )
     except Exception:

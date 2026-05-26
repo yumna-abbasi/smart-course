@@ -77,6 +77,7 @@ class EnrollmentCreatedPayload:
     course_id: str
     status: str
     enrolled_at: str | None
+    instructor_id: str | None = None
 
 
 @dataclass(frozen=True)

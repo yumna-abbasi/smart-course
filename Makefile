@@ -1,29 +1,23 @@
-.PHONY: infra-up infra-down up down build logs shell
+.PHONY: up down build logs shell
 
-# Start infrastructure only (Postgres, Redis, MinIO, RabbitMQ, Kafka, Temporal)
-infra-up:
-	docker compose -f docker-compose.infra.yml up -d
+COMPOSE := docker-compose.yml
 
-# Stop infrastructure
-infra-down:
-	docker compose -f docker-compose.infra.yml down
-
-# Start all services (requires infra to be running)
+# Build and start all services + infra
 up:
-	docker compose up -d
+	docker compose -f $(COMPOSE) up --build -d
 
-# Stop all services
+# Stop everything
 down:
-	docker compose down
+	docker compose -f $(COMPOSE) down
 
-# Rebuild all service images
+# Rebuild all service images (no start)
 build:
-	docker compose build
+	docker compose -f $(COMPOSE) build
 
-# Stream logs for one service: make logs svc=user-service
+# Stream logs: make logs svc=user-service
 logs:
-	docker compose logs -f $(svc)
+	docker compose -f $(COMPOSE) logs -f $(svc)
 
-# Open a shell inside a running service: make shell svc=user-service
+# Shell into a service: make shell svc=user-service
 shell:
-	docker compose exec $(svc) /bin/bash
+	docker compose -f $(COMPOSE) exec $(svc) /bin/bash

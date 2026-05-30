@@ -5,10 +5,10 @@ WORKDIR /app
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 # Install shared library first
-COPY ../../shared /shared
+COPY shared /shared
 
-COPY pyproject.toml .
-COPY app ./app
+COPY services/user-service/pyproject.toml .
+COPY services/user-service/app ./app
 
 RUN uv pip install --system -e /shared && \
     uv pip install --system -e .

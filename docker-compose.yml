@@ -1,34 +1,146 @@
-# Microservices stack — all 7 services + infra
-# Usage:
-#   docker compose -f docker-compose.microservices.yml up --build
-#   docker compose -f docker-compose.microservices.yml up --build user-service course-service
+# SmartCourse — Microservices stack
+# Each service owns its own dedicated database instance (true microservices isolation).
 #
-# All service images are built from repo root (context: .) so shared/ is accessible.
+# Usage:
+#   docker compose up --build          # start everything
+#   docker compose up --build user-service course-service
+#
+# PostgreSQL instances (host ports for local access):
+#   postgres-users       → 5433   (user-service)
+#   postgres-courses     → 5434   (course-service, orchestration-service)
+#   postgres-enrollments → 5435   (enrollment-service)
+#   postgres-progress    → 5436   (progress-service)
+#   postgres-analytics   → 5437   (analytics-service)
+#   postgres-temporal    → 5438   (Temporal internal state only)
+#
 # Inside the Docker network Kafka is reachable at kafka:29092 (PLAINTEXT listener).
 
 services:
 
-  # ── Infrastructure ───────────────────────────────────────────────────────
+  # ── PostgreSQL — one instance per service domain ─────────────────────────
 
-  postgres:
+  postgres-users:
     image: postgres:16-alpine
-    container_name: smartcourse-postgres
+    container_name: smartcourse-postgres-users
     environment:
-      POSTGRES_DB: smartcourse
+      POSTGRES_DB: users_db
       POSTGRES_USER: smartcourse
       POSTGRES_PASSWORD: smartcourse
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_users_data:/var/lib/postgresql/data
     networks:
       - smartcourse_net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U smartcourse -d smartcourse"]
+      test: ["CMD-SHELL", "pg_isready -U smartcourse -d users_db"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 15s
+
+  postgres-courses:
+    image: postgres:16-alpine
+    container_name: smartcourse-postgres-courses
+    environment:
+      POSTGRES_DB: courses_db
+      POSTGRES_USER: smartcourse
+      POSTGRES_PASSWORD: smartcourse
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_courses_data:/var/lib/postgresql/data
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartcourse -d courses_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  postgres-enrollments:
+    image: postgres:16-alpine
+    container_name: smartcourse-postgres-enrollments
+    environment:
+      POSTGRES_DB: enrollments_db
+      POSTGRES_USER: smartcourse
+      POSTGRES_PASSWORD: smartcourse
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres_enrollments_data:/var/lib/postgresql/data
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartcourse -d enrollments_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  postgres-progress:
+    image: postgres:16-alpine
+    container_name: smartcourse-postgres-progress
+    environment:
+      POSTGRES_DB: progress_db
+      POSTGRES_USER: smartcourse
+      POSTGRES_PASSWORD: smartcourse
+    ports:
+      - "5436:5432"
+    volumes:
+      - postgres_progress_data:/var/lib/postgresql/data
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartcourse -d progress_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  postgres-analytics:
+    image: postgres:16-alpine
+    container_name: smartcourse-postgres-analytics
+    environment:
+      POSTGRES_DB: analytics_db
+      POSTGRES_USER: smartcourse
+      POSTGRES_PASSWORD: smartcourse
+    ports:
+      - "5437:5432"
+    volumes:
+      - postgres_analytics_data:/var/lib/postgresql/data
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartcourse -d analytics_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # Dedicated instance for Temporal's own workflow/history state.
+  postgres-temporal:
+    image: postgres:16-alpine
+    container_name: smartcourse-postgres-temporal
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: temporal
+      POSTGRES_DB: temporal
+    ports:
+      - "5438:5432"
+    volumes:
+      - postgres_temporal_data:/var/lib/postgresql/data
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal -d temporal"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ── Other infrastructure ─────────────────────────────────────────────────
 
   mongodb:
     image: mongo:7
@@ -134,14 +246,14 @@ services:
     image: temporalio/auto-setup:1.26.2
     container_name: smartcourse-temporal
     depends_on:
-      postgres:
+      postgres-temporal:
         condition: service_healthy
     environment:
       DB: postgres12
       DB_PORT: 5432
-      POSTGRES_USER: smartcourse
-      POSTGRES_PWD: smartcourse
-      POSTGRES_SEEDS: postgres
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: temporal
+      POSTGRES_SEEDS: postgres-temporal
       DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/config/dynamicconfig/development-sql.yaml
     ports:
       - "7233:7233"
@@ -171,13 +283,13 @@ services:
       dockerfile: services/user-service/Dockerfile
     container_name: smartcourse-user-service
     environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres:5432/smartcourse
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-users:5432/users_db
       JWT_SECRET_KEY: change-me-in-production
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: "120"
     ports:
       - "8001:8001"
     depends_on:
-      postgres:
+      postgres-users:
         condition: service_healthy
     networks:
       - smartcourse_net
@@ -194,7 +306,7 @@ services:
       dockerfile: services/course-service/Dockerfile
     container_name: smartcourse-course-service
     environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres:5432/smartcourse
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-courses:5432/courses_db
       JWT_SECRET_KEY: change-me-in-production
       TEMPORAL_SERVER_URL: temporal:7233
       TEMPORAL_TASK_QUEUE: course-publishing
@@ -206,7 +318,7 @@ services:
     ports:
       - "8002:8002"
     depends_on:
-      postgres:
+      postgres-courses:
         condition: service_healthy
       temporal:
         condition: service_started
@@ -221,13 +333,14 @@ services:
       retries: 5
       start_period: 20s
 
+  # Temporal worker — shares postgres-courses with course-service (reads/writes courses schema).
   orchestration-service:
     build:
       context: .
       dockerfile: services/orchestration-service/Dockerfile
     container_name: smartcourse-orchestration-service
     environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres:5432/smartcourse
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-courses:5432/courses_db
       TEMPORAL_SERVER_URL: temporal:7233
       TEMPORAL_TASK_QUEUE: course-publishing
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -236,7 +349,7 @@ services:
       CELERY_TASK_TIMEOUT_SECONDS: "300"
       S3_LESSON_BUCKET: lesson-content
     depends_on:
-      postgres:
+      postgres-courses:
         condition: service_healthy
       temporal:
         condition: service_started
@@ -253,14 +366,14 @@ services:
       dockerfile: services/enrollment-service/Dockerfile
     container_name: smartcourse-enrollment-service
     environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres:5432/smartcourse
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-enrollments:5432/enrollments_db
       JWT_SECRET_KEY: change-me-in-production
       COURSE_SERVICE_URL: http://course-service:8002
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     ports:
       - "8003:8003"
     depends_on:
-      postgres:
+      postgres-enrollments:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -279,7 +392,7 @@ services:
       dockerfile: services/progress-service/Dockerfile
     container_name: smartcourse-progress-service
     environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres:5432/smartcourse
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-progress:5432/progress_db
       JWT_SECRET_KEY: change-me-in-production
       ENROLLMENT_SERVICE_URL: http://enrollment-service:8003
       TEMPORAL_SERVER_URL: temporal:7233
@@ -288,7 +401,7 @@ services:
     ports:
       - "8004:8004"
     depends_on:
-      postgres:
+      postgres-progress:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -307,14 +420,14 @@ services:
       dockerfile: services/analytics-service/Dockerfile
     container_name: smartcourse-analytics-service
     environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres:5432/smartcourse
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-analytics:5432/analytics_db
       JWT_SECRET_KEY: change-me-in-production
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       KAFKA_ANALYTICS_GROUP_ID: analytics-service
     ports:
       - "8005:8005"
     depends_on:
-      postgres:
+      postgres-analytics:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -346,7 +459,12 @@ services:
       - smartcourse_net
 
 volumes:
-  postgres_data:
+  postgres_users_data:
+  postgres_courses_data:
+  postgres_enrollments_data:
+  postgres_progress_data:
+  postgres_analytics_data:
+  postgres_temporal_data:
   mongodb_data:
   minio_data:
   rabbitmq_data:

@@ -6,7 +6,7 @@ import os
 class Settings:
     database_url: str = os.getenv(
         "DATABASE_URL",
-        "postgresql://smartcourse:smartcourse@postgres:5432/smartcourse",
+        "postgresql://smartcourse:smartcourse@postgres-users:5432/users_db",
     )
     jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "change-me-in-env")
     jwt_access_token_expire_minutes: int = int(

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Settings:
     database_url: str = os.getenv(
-        "DATABASE_URL", "postgresql://smartcourse:smartcourse@postgres:5432/smartcourse"
+        "DATABASE_URL", "postgresql://smartcourse:smartcourse@postgres-courses:5432/courses_db"
     )
     temporal_server_url: str = os.getenv("TEMPORAL_SERVER_URL", "temporal:7233")
     temporal_task_queue: str = os.getenv("TEMPORAL_TASK_QUEUE", "course-publishing")

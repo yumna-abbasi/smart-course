@@ -25,15 +25,16 @@ smartcourse/                          ← monorepo root
 │   ├── enrollment-service/           ← /enrollments
 │   ├── progress-service/             ← /progress (Temporal client only)
 │   ├── analytics-service/            ← /analytics + Kafka consumer
-│   └── notification-service/         ← Kafka consumer only, no HTTP API
+│   └── notification-service/         ← Kafka consumer only, no HTTP API (MongoDB)
 ├── shared/                           ← internal pip-installable library
 │   ├── smartcourse_shared/
 │   │   ├── auth.py                   ← JWT verification shared by all services
 │   │   └── events.py                 ← Kafka topic constants + event dataclasses
 │   └── pyproject.toml
-├── docker-compose.yml                ← orchestrates all services
-├── docker-compose.infra.yml          ← infrastructure only (Postgres, Kafka, Redis, etc.)
-└── Makefile                          ← convenience targets: up, down, build, logs, shell
+├── tests/
+│   └── integration/                  ← end-to-end integration tests (pytest + httpx)
+├── docker-compose.yml                ← orchestrates all services + all infra
+└── Makefile                          ← convenience targets: up, down, build, logs, shell, test
 ```
 
 Each service follows a consistent internal layout:
@@ -61,11 +62,22 @@ Each service verifies JWTs independently using the shared secret. The `shared/` 
 a single `verify_token()` function. No API gateway is required at this stage.
 
 ### 2. Database Isolation
-A single Postgres instance is used, but each service is assigned its own **PostgreSQL schema**
-(`users`, `courses`, `enrollments`, `progress`, `analytics`, `notifications`). SQLAlchemy
-supports this via `__table_args__ = {"schema": "<name>"}`. This provides data ownership
-boundaries without the operational overhead of separate database instances. Splitting into
-separate instances later requires only a connection-string change.
+Each service owns a **dedicated PostgreSQL instance** with its own database. Services cannot
+query each other's data directly via SQL — all cross-service reads go through HTTP.
+
+| Service | Database instance | Database name |
+|---|---|---|
+| user-service | postgres-users:5432 | users_db |
+| course-service + orchestration-service | postgres-courses:5432 | courses_db |
+| enrollment-service | postgres-enrollments:5432 | enrollments_db |
+| progress-service | postgres-progress:5432 | progress_db |
+| analytics-service | postgres-analytics:5432 | analytics_db |
+| notification-service | MongoDB (mongodb:27017) | smartcourse_notifications |
+| Temporal (internal) | postgres-temporal:5432 | temporal |
+
+Each PostgreSQL service additionally scopes its tables into a named schema
+(`users`, `courses`, etc.) via `__table_args__ = {"schema": "<name>"}`. Schema creation
+happens at startup via `init_db()` — no manual SQL initialisation is required.
 
 ### 3. Cross-Service Foreign Key Removal
 All SQLAlchemy foreign keys that cross service boundaries (e.g. `enrollment.course_id → Course.id`)

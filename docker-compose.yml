@@ -334,6 +334,7 @@ services:
       start_period: 20s
 
   # Temporal worker — shares postgres-courses with course-service (reads/writes courses schema).
+  # Must wait for course-service to be healthy so init_db() has already created the courses schema.
   orchestration-service:
     build:
       context: .
@@ -350,6 +351,8 @@ services:
       S3_LESSON_BUCKET: lesson-content
     depends_on:
       postgres-courses:
+        condition: service_healthy
+      course-service:
         condition: service_healthy
       temporal:
         condition: service_started

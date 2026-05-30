@@ -16,7 +16,7 @@ async def get_enrollment(enrollment_id: UUID) -> dict:
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             response = await client.get(
-                f"{settings.enrollment_service_url}/enrollments/{enrollment_id}"
+                f"{settings.enrollment_service_url}/internal/enrollments/{enrollment_id}"
             )
     except httpx.RequestError:
         raise HTTPException(

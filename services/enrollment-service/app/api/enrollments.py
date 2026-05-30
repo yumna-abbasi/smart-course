@@ -202,3 +202,9 @@ def get_enrollments_for_course(
             .order_by(Enrollment.enrolled_at.desc())
         ).all()
     )
+
+
+@router.get("/internal/enrollments/{enrollment_id}", response_model=EnrollmentRead, include_in_schema=False)
+def get_enrollment_internal(enrollment_id: UUID, db: Session = Depends(get_db)) -> Enrollment:
+    """Unauthenticated internal endpoint for service-to-service calls within the cluster."""
+    return _get_enrollment_or_404(db, enrollment_id)

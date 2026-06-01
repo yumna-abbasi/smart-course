@@ -10,7 +10,9 @@ from app.models.notification import (
     new_template_doc,
     new_workflow_execution_doc,
 )
+from app.services.email_renderer import render_email
 from app.services.kafka_consumer import KafkaEventMetadata, consume_events_forever
+from app.tasks.email_tasks import send_email
 from smartcourse_shared.events import COURSE_COMPLETED, COURSE_PUBLISHED, ENROLLMENT_CREATED
 
 logger = logging.getLogger(__name__)
@@ -37,7 +39,6 @@ async def _get_or_create_template(event_type: str) -> dict:
     subject, body = _TEMPLATE_DEFAULTS.get(
         event_type, ("Platform notification", "You have a new event notification.")
     )
-    # Atomic upsert: inserts only if name doesn't exist yet, always returns final doc.
     template = await db.notification_templates.find_one_and_update(
         {"name": event_type},
         {"$setOnInsert": new_template_doc(event_type, subject, body)},
@@ -62,7 +63,11 @@ async def _record_dead_letter(
     try:
         await db.dead_letters.insert_one(doc)
     except Exception:
-        logger.exception("Failed to write dead letter for topic=%s offset=%s", metadata.topic, metadata.offset)
+        logger.exception(
+            "Failed to write dead letter for topic=%s offset=%s",
+            metadata.topic,
+            metadata.offset,
+        )
 
 
 async def _handle_notification_event(event: dict, _: KafkaEventMetadata) -> None:
@@ -91,6 +96,27 @@ async def _handle_notification_event(event: dict, _: KafkaEventMetadata) -> None
             result_payload={"notification_id": notification_doc["_id"]},
         )
     )
+
+    # Dispatch email via Celery worker — non-blocking, fire-and-forget.
+    try:
+        to_address, subject, body = render_email(event_type, payload)
+        send_email.delay(
+            to_address=to_address,
+            subject=subject,
+            body=body,
+            notification_id=notification_doc["_id"],
+        )
+        logger.info(
+            "Email task queued  event=%s  to=%s  notification_id=%s",
+            event_type,
+            to_address,
+            notification_doc["_id"],
+        )
+    except Exception:
+        logger.exception(
+            "Failed to queue email task for notification_id=%s",
+            notification_doc["_id"],
+        )
 
 
 async def run_notification_consumer() -> None:

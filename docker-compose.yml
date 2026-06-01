@@ -443,6 +443,23 @@ services:
       retries: 5
       start_period: 20s
 
+  # ── Fake SMTP server (aiosmtpd) — prints received emails to stdout ──────────
+  fake-smtp:
+    build:
+      context: services/fake-smtp
+      dockerfile: Dockerfile
+    container_name: smartcourse-fake-smtp
+    ports:
+      - "1025:1025"   # SMTP (accessible from host for manual testing)
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import smtplib; s=smtplib.SMTP('localhost',1025,timeout=3); s.quit()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   notification-service:
     build:
       context: .
@@ -452,11 +469,47 @@ services:
       MONGODB_URL: mongodb://mongodb:27017
       MONGODB_DATABASE: smartcourse_notifications
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      KAFKA_NOTIFICATION_GROUP_ID: notification-service
+      KAFKA_NOTIFICATION_GROUP_ID: notification-service-v2
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      SMTP_HOST: fake-smtp
+      SMTP_PORT: "1025"
+      SMTP_FROM: noreply@smartcourse.local
     depends_on:
       mongodb:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      fake-smtp:
+        condition: service_healthy
+    networks:
+      - smartcourse_net
+
+  # Celery worker — processes email tasks dispatched by notification-service.
+  notification-celery-worker:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    container_name: smartcourse-notification-celery-worker
+    command: >
+      celery -A app.workers.celery_app worker
+        --loglevel=info
+        --queues=notifications.email
+        --concurrency=2
+        --hostname=email-worker@%h
+    environment:
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      SMTP_HOST: fake-smtp
+      SMTP_PORT: "1025"
+      SMTP_FROM: noreply@smartcourse.local
+      # MongoDB not needed by the worker, but keeps import paths happy.
+      MONGODB_URL: mongodb://mongodb:27017
+      MONGODB_DATABASE: smartcourse_notifications
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      fake-smtp:
         condition: service_healthy
     networks:
       - smartcourse_net

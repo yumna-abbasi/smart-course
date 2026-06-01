@@ -38,23 +38,49 @@ async def consume_events_forever(
     ) = None,
 ) -> None:
     try:
-        from aiokafka import AIOKafkaConsumer
+        from aiokafka import AIOKafkaConsumer, TopicPartition
     except Exception:
         logger.exception("aiokafka not installed — consumer disabled")
         while True:
             await asyncio.sleep(300)
+        return  # unreachable but keeps type-checkers happy
 
     while True:
         consumer = None
         try:
+            # Do NOT pass topics to the constructor — that triggers subscribe() and the group
+            # coordinator, which causes an infinite rebalance loop with Confluent Kafka 7.6 +
+            # aiokafka 0.14. Instead we use manual assign() after start() so we retain group
+            # offset tracking (group_id + enable_auto_commit) without rebalance overhead.
             consumer = AIOKafkaConsumer(
-                *topics,
                 bootstrap_servers=settings.kafka_bootstrap_servers,
                 group_id=group_id,
                 enable_auto_commit=True,
                 auto_offset_reset="latest",
             )
             await consumer.start()
+
+            # Populate partition metadata. force_metadata_update() is synchronous and
+            # triggers a metadata fetch; the brief sleep lets it propagate.
+            consumer._client.force_metadata_update()
+            await asyncio.sleep(0.5)
+
+            tps: list[TopicPartition] = []
+            for topic in topics:
+                partitions = consumer.partitions_for_topic(topic)  # sync, not awaitable
+                for p in (partitions or set()):
+                    tps.append(TopicPartition(topic, p))
+
+            if not tps:
+                logger.warning("No partitions found for topics %s — retrying in 10 s", topics)
+                await consumer.stop()
+                consumer = None
+                await asyncio.sleep(10)
+                continue
+
+            consumer.assign(tps)
+            logger.info("Assigned partitions: %s", [str(tp) for tp in tps])
+
             async for msg in consumer:
                 key = msg.key.decode("utf-8") if isinstance(msg.key, bytes) else None
                 metadata = KafkaEventMetadata(

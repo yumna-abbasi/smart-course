@@ -275,6 +275,63 @@ services:
     networks:
       - smartcourse_net
 
+  # ── Observability stack ──────────────────────────────────────────────────
+
+  # Jaeger all-in-one: receives OTLP/HTTP traces from all services and
+  # serves the trace UI at :16686.
+  jaeger:
+    image: jaegertracing/all-in-one:1.57
+    container_name: smartcourse-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      SPAN_STORAGE_TYPE: memory
+    ports:
+      - "16686:16686"  # Jaeger UI
+      - "4317:4317"    # OTLP gRPC
+      - "4318:4318"    # OTLP HTTP (used by services)
+    networks:
+      - smartcourse_net
+
+  # Prometheus scrapes /metrics from all services.
+  prometheus:
+    image: prom/prometheus:v2.51.2
+    container_name: smartcourse-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.console.libraries=/usr/share/prometheus/console_libraries
+      - --web.console.templates=/usr/share/prometheus/consoles
+      - --web.enable-lifecycle
+    volumes:
+      - ./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - smartcourse_net
+
+  # Grafana visualises metrics (Prometheus) and traces (Jaeger).
+  # Login not required — anonymous Admin access enabled for local dev.
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: smartcourse-grafana
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_FEATURE_TOGGLES_ENABLE: traceqlEditor
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3001:3000"  # avoid conflict with typical React dev server on 3000
+    depends_on:
+      - prometheus
+      - jaeger
+    networks:
+      - smartcourse_net
+
   # ── Microservices ────────────────────────────────────────────────────────
 
   user-service:
@@ -286,11 +343,15 @@ services:
       DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-users:5432/users_db
       JWT_SECRET_KEY: change-me-in-production
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: "120"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: user-service
     ports:
       - "8001:8001"
     depends_on:
       postgres-users:
         condition: service_healthy
+      jaeger:
+        condition: service_started
     networks:
       - smartcourse_net
     healthcheck:
@@ -315,6 +376,8 @@ services:
       S3_SECRET_ACCESS_KEY: minioadmin
       S3_REGION: us-east-1
       S3_LESSON_BUCKET: lesson-content
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: course-service
     ports:
       - "8002:8002"
     depends_on:
@@ -323,6 +386,8 @@ services:
       temporal:
         condition: service_started
       minio:
+        condition: service_started
+      jaeger:
         condition: service_started
     networks:
       - smartcourse_net
@@ -349,6 +414,11 @@ services:
       CELERY_RESULT_BACKEND: rpc://
       CELERY_TASK_TIMEOUT_SECONDS: "300"
       S3_LESSON_BUCKET: lesson-content
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: orchestration-service
+      METRICS_PORT: "9093"
+    ports:
+      - "9093:9093"  # Prometheus metrics
     depends_on:
       postgres-courses:
         condition: service_healthy
@@ -360,6 +430,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      jaeger:
+        condition: service_started
     networks:
       - smartcourse_net
 
@@ -373,6 +445,8 @@ services:
       JWT_SECRET_KEY: change-me-in-production
       COURSE_SERVICE_URL: http://course-service:8002
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: enrollment-service
     ports:
       - "8003:8003"
     depends_on:
@@ -380,6 +454,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      jaeger:
+        condition: service_started
     networks:
       - smartcourse_net
     healthcheck:
@@ -401,6 +477,8 @@ services:
       TEMPORAL_SERVER_URL: temporal:7233
       TEMPORAL_TASK_QUEUE: course-publishing
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: progress-service
     ports:
       - "8004:8004"
     depends_on:
@@ -408,6 +486,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      jaeger:
+        condition: service_started
     networks:
       - smartcourse_net
     healthcheck:
@@ -427,6 +507,8 @@ services:
       JWT_SECRET_KEY: change-me-in-production
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       KAFKA_ANALYTICS_GROUP_ID: analytics-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: analytics-service
     ports:
       - "8005:8005"
     depends_on:
@@ -434,6 +516,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      jaeger:
+        condition: service_started
     networks:
       - smartcourse_net
     healthcheck:
@@ -474,6 +558,11 @@ services:
       SMTP_HOST: fake-smtp
       SMTP_PORT: "1025"
       SMTP_FROM: noreply@smartcourse.local
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: notification-service
+      METRICS_PORT: "9091"
+    ports:
+      - "9091:9091"  # Prometheus metrics
     depends_on:
       mongodb:
         condition: service_healthy
@@ -483,6 +572,8 @@ services:
         condition: service_healthy
       fake-smtp:
         condition: service_healthy
+      jaeger:
+        condition: service_started
     networks:
       - smartcourse_net
 
@@ -524,6 +615,8 @@ volumes:
   mongodb_data:
   minio_data:
   rabbitmq_data:
+  prometheus_data:
+  grafana_data:
 
 networks:
   smartcourse_net:

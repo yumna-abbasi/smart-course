@@ -1,0 +1,53 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: development
+    project: smartcourse
+
+scrape_configs:
+
+  # ── FastAPI microservices (/metrics exposed by prometheus-fastapi-instrumentator) ──
+
+  - job_name: user-service
+    static_configs:
+      - targets: ['user-service:8001']
+    metrics_path: /metrics
+
+  - job_name: course-service
+    static_configs:
+      - targets: ['course-service:8002']
+    metrics_path: /metrics
+
+  - job_name: enrollment-service
+    static_configs:
+      - targets: ['enrollment-service:8003']
+    metrics_path: /metrics
+
+  - job_name: progress-service
+    static_configs:
+      - targets: ['progress-service:8004']
+    metrics_path: /metrics
+
+  - job_name: analytics-service
+    static_configs:
+      - targets: ['analytics-service:8005']
+    metrics_path: /metrics
+
+  # ── Worker services (prometheus_client.start_http_server on dedicated ports) ──
+
+  - job_name: notification-service
+    static_configs:
+      - targets: ['notification-service:9091']
+    metrics_path: /metrics
+
+  - job_name: orchestration-service
+    static_configs:
+      - targets: ['orchestration-service:9093']
+    metrics_path: /metrics
+
+  # ── Prometheus self-monitoring ──
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']

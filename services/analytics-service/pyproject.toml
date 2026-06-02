@@ -10,6 +10,10 @@ dependencies = [
   "psycopg2-binary>=2.9.12",
   "aiokafka",
   "smartcourse-shared",
+  # Observability
+  "opentelemetry-instrumentation-fastapi>=0.45b0",
+  "opentelemetry-instrumentation-sqlalchemy>=0.45b0",
+  "prometheus-fastapi-instrumentator>=7.0.0",
 ]
 
 [build-system]

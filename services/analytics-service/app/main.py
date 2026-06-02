@@ -1,12 +1,20 @@
-import asyncio
-import logging
-from contextlib import asynccontextmanager
+from smartcourse_shared.telemetry import setup_logging, setup_tracing
 
-from fastapi import FastAPI
+setup_logging("analytics-service")
+setup_tracing("analytics-service")
 
-from app.api.analytics import router as analytics_router
-from app.core.database import init_db
-from app.services.analytics_consumer import run_analytics_consumer
+import asyncio  # noqa: E402
+import logging  # noqa: E402
+from contextlib import asynccontextmanager  # noqa: E402
+
+from fastapi import FastAPI  # noqa: E402
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor  # noqa: E402
+from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor  # noqa: E402
+from prometheus_fastapi_instrumentator import Instrumentator  # noqa: E402
+
+from app.api.analytics import router as analytics_router  # noqa: E402
+from app.core.database import engine, init_db  # noqa: E402
+from app.services.analytics_consumer import run_analytics_consumer  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +35,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="SmartCourse — Analytics Service", version="1.0.0", lifespan=lifespan)
 app.include_router(analytics_router)
+
+FastAPIInstrumentor.instrument_app(app)
+SQLAlchemyInstrumentor().instrument(engine=engine)
+Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
 
 @app.get("/health")

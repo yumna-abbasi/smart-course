@@ -9,8 +9,10 @@ from app.core.database import SessionLocal
 from app.models import AnalyticsFailedEventLog, CompletionFact, EnrollmentFact
 from app.services.kafka_consumer import KafkaEventMetadata, consume_events_forever
 from smartcourse_shared.events import COURSE_COMPLETED, ENROLLMENT_CANCELLED, ENROLLMENT_CREATED
+from smartcourse_shared.telemetry import get_tracer
 
 logger = logging.getLogger(__name__)
+tracer = get_tracer("analytics-service")
 
 
 def _parse_uuid(value: str | None) -> UUID:
@@ -48,7 +50,7 @@ def _record_failed_event(
         db.close()
 
 
-async def _handle_event(event: dict, _: KafkaEventMetadata) -> None:
+async def _handle_event(event: dict, metadata: KafkaEventMetadata) -> None:
     event_type = event.get("event_type")
     payload = event.get("payload")
     if not isinstance(event_type, str) or not isinstance(payload, dict):
@@ -57,68 +59,72 @@ async def _handle_event(event: dict, _: KafkaEventMetadata) -> None:
     if event_type == ENROLLMENT_CANCELLED:
         return
 
-    db = SessionLocal()
-    try:
-        if event_type == ENROLLMENT_CREATED:
-            enrollment_id = _parse_uuid(payload.get("enrollment_id"))
-            user_id = _parse_uuid(payload.get("user_id"))
-            course_id = _parse_uuid(payload.get("course_id"))
-            enrolled_at = _parse_timestamp(payload.get("enrolled_at"))
-            # instructor_id is optional — included when enrollment-service provides it
-            raw_instructor_id = payload.get("instructor_id")
-            instructor_id = UUID(raw_instructor_id) if raw_instructor_id else None
+    with tracer.start_as_current_span(
+        f"analytics.handle {event_type}",
+        attributes={"event.type": event_type, "kafka.topic": metadata.topic},
+    ):
+        db = SessionLocal()
+        try:
+            if event_type == ENROLLMENT_CREATED:
+                enrollment_id = _parse_uuid(payload.get("enrollment_id"))
+                user_id = _parse_uuid(payload.get("user_id"))
+                course_id = _parse_uuid(payload.get("course_id"))
+                enrolled_at = _parse_timestamp(payload.get("enrolled_at"))
+                # instructor_id is optional — included when enrollment-service provides it
+                raw_instructor_id = payload.get("instructor_id")
+                instructor_id = UUID(raw_instructor_id) if raw_instructor_id else None
 
-            existing = db.scalar(
-                select(EnrollmentFact).where(EnrollmentFact.enrollment_id == enrollment_id)
-            )
-            if existing is not None:
-                return
-
-            db.add(
-                EnrollmentFact(
-                    enrollment_id=enrollment_id,
-                    user_id=user_id,
-                    course_id=course_id,
-                    instructor_id=instructor_id,
-                    enrolled_date=enrolled_at.date(),
-                    enrolled_at=enrolled_at,
+                existing = db.scalar(
+                    select(EnrollmentFact).where(EnrollmentFact.enrollment_id == enrollment_id)
                 )
-            )
-            db.commit()
-            return
+                if existing is not None:
+                    return
 
-        if event_type == COURSE_COMPLETED:
-            enrollment_id = _parse_uuid(payload.get("enrollment_id"))
-            user_id = _parse_uuid(payload.get("user_id"))
-            course_id = _parse_uuid(payload.get("course_id"))
-            completed_at = _parse_timestamp(payload.get("completed_at"))
-
-            enrollment_fact = db.scalar(
-                select(EnrollmentFact).where(EnrollmentFact.enrollment_id == enrollment_id)
-            )
-            if enrollment_fact is None:
-                raise ValueError("Enrollment fact missing for course.completed event")
-
-            days_to_complete = (completed_at.date() - enrollment_fact.enrolled_date).days
-            completion_fact = db.scalar(
-                select(CompletionFact).where(CompletionFact.enrollment_id == enrollment_id)
-            )
-            if completion_fact is None:
                 db.add(
-                    CompletionFact(
+                    EnrollmentFact(
                         enrollment_id=enrollment_id,
                         user_id=user_id,
                         course_id=course_id,
-                        days_to_complete=max(days_to_complete, 0),
-                        completed_at=completed_at,
+                        instructor_id=instructor_id,
+                        enrolled_date=enrolled_at.date(),
+                        enrolled_at=enrolled_at,
                     )
                 )
-            else:
-                completion_fact.days_to_complete = max(days_to_complete, 0)
-                completion_fact.completed_at = completed_at
-            db.commit()
-    finally:
-        db.close()
+                db.commit()
+                return
+
+            if event_type == COURSE_COMPLETED:
+                enrollment_id = _parse_uuid(payload.get("enrollment_id"))
+                user_id = _parse_uuid(payload.get("user_id"))
+                course_id = _parse_uuid(payload.get("course_id"))
+                completed_at = _parse_timestamp(payload.get("completed_at"))
+
+                enrollment_fact = db.scalar(
+                    select(EnrollmentFact).where(EnrollmentFact.enrollment_id == enrollment_id)
+                )
+                if enrollment_fact is None:
+                    raise ValueError("Enrollment fact missing for course.completed event")
+
+                days_to_complete = (completed_at.date() - enrollment_fact.enrolled_date).days
+                completion_fact = db.scalar(
+                    select(CompletionFact).where(CompletionFact.enrollment_id == enrollment_id)
+                )
+                if completion_fact is None:
+                    db.add(
+                        CompletionFact(
+                            enrollment_id=enrollment_id,
+                            user_id=user_id,
+                            course_id=course_id,
+                            days_to_complete=max(days_to_complete, 0),
+                            completed_at=completed_at,
+                        )
+                    )
+                else:
+                    completion_fact.days_to_complete = max(days_to_complete, 0)
+                    completion_fact.completed_at = completed_at
+                db.commit()
+        finally:
+            db.close()
 
 
 async def run_analytics_consumer() -> None:

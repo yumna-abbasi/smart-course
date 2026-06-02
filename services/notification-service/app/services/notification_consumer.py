@@ -1,5 +1,6 @@
 import logging
 
+from prometheus_client import Counter
 from pymongo import ReturnDocument
 
 from app.core.config import settings
@@ -13,9 +14,22 @@ from app.models.notification import (
 from app.services.email_renderer import render_email
 from app.services.kafka_consumer import KafkaEventMetadata, consume_events_forever
 from app.tasks.email_tasks import send_email
+from smartcourse_shared.telemetry import get_tracer
 from smartcourse_shared.events import COURSE_COMPLETED, COURSE_PUBLISHED, ENROLLMENT_CREATED
 
 logger = logging.getLogger(__name__)
+tracer = get_tracer("notification-service")
+
+_notifications_processed = Counter(
+    "smartcourse_notifications_processed_total",
+    "Notification events processed by the Kafka consumer",
+    ["event_type", "status"],
+)
+_dead_letters_total = Counter(
+    "smartcourse_dead_letters_total",
+    "Messages routed to the dead-letter store",
+    ["source_queue"],
+)
 
 _TEMPLATE_DEFAULTS: dict[str, tuple[str, str]] = {
     ENROLLMENT_CREATED: ("Welcome to your course", "Your enrollment was created successfully."),
@@ -53,6 +67,7 @@ async def _record_dead_letter(
     metadata: KafkaEventMetadata,
     error: Exception,
 ) -> None:
+    _dead_letters_total.labels(source_queue=metadata.topic).inc()
     db = get_db()
     doc = new_dead_letter_doc(
         source_queue=metadata.topic,
@@ -70,53 +85,63 @@ async def _record_dead_letter(
         )
 
 
-async def _handle_notification_event(event: dict, _: KafkaEventMetadata) -> None:
+async def _handle_notification_event(event: dict, metadata: KafkaEventMetadata) -> None:
     event_type = event.get("event_type")
     payload = event.get("payload")
     if not isinstance(event_type, str) or not isinstance(payload, dict):
         return
 
-    db = get_db()
-    template = await _get_or_create_template(event_type)
-    recipient_user_id = _resolve_recipient(event_type, payload)
+    with tracer.start_as_current_span(
+        f"notification.handle {event_type}",
+        attributes={"event.type": event_type, "kafka.topic": metadata.topic},
+    ) as span:
+        try:
+            db = get_db()
+            template = await _get_or_create_template(event_type)
+            recipient_user_id = _resolve_recipient(event_type, payload)
 
-    notification_doc = new_notification_doc(
-        template_id=template["_id"],
-        recipient_user_id=recipient_user_id,
-        trigger_event=event_type,
-        context_data=payload,
-    )
-    await db.notifications.insert_one(notification_doc)
+            notification_doc = new_notification_doc(
+                template_id=template["_id"],
+                recipient_user_id=recipient_user_id,
+                trigger_event=event_type,
+                context_data=payload,
+            )
+            await db.notifications.insert_one(notification_doc)
 
-    await db.workflow_executions.insert_one(
-        new_workflow_execution_doc(
-            workflow_type="notification.dispatch",
-            entity_id=notification_doc["_id"],
-            input_payload=payload,
-            result_payload={"notification_id": notification_doc["_id"]},
-        )
-    )
+            await db.workflow_executions.insert_one(
+                new_workflow_execution_doc(
+                    workflow_type="notification.dispatch",
+                    entity_id=notification_doc["_id"],
+                    input_payload=payload,
+                    result_payload={"notification_id": notification_doc["_id"]},
+                )
+            )
 
-    # Dispatch email via Celery worker — non-blocking, fire-and-forget.
-    try:
-        to_address, subject, body = render_email(event_type, payload)
-        send_email.delay(
-            to_address=to_address,
-            subject=subject,
-            body=body,
-            notification_id=notification_doc["_id"],
-        )
-        logger.info(
-            "Email task queued  event=%s  to=%s  notification_id=%s",
-            event_type,
-            to_address,
-            notification_doc["_id"],
-        )
-    except Exception:
-        logger.exception(
-            "Failed to queue email task for notification_id=%s",
-            notification_doc["_id"],
-        )
+            try:
+                to_address, subject, body = render_email(event_type, payload)
+                send_email.delay(
+                    to_address=to_address,
+                    subject=subject,
+                    body=body,
+                    notification_id=notification_doc["_id"],
+                )
+                logger.info(
+                    "Email task queued  event=%s  to=%s  notification_id=%s",
+                    event_type,
+                    to_address,
+                    notification_doc["_id"],
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to queue email task for notification_id=%s",
+                    notification_doc["_id"],
+                )
+
+            _notifications_processed.labels(event_type=event_type, status="success").inc()
+        except Exception as exc:
+            span.record_exception(exc)
+            _notifications_processed.labels(event_type=event_type, status="error").inc()
+            raise
 
 
 async def run_notification_consumer() -> None:

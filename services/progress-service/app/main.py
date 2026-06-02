@@ -1,10 +1,24 @@
-from fastapi import FastAPI
+from smartcourse_shared.telemetry import setup_logging, setup_tracing
 
-from app.api.progress import router as progress_router
-from app.core.database import init_db
+setup_logging("progress-service")
+setup_tracing("progress-service")
+
+from fastapi import FastAPI  # noqa: E402
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor  # noqa: E402
+from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor  # noqa: E402
+from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor  # noqa: E402
+from prometheus_fastapi_instrumentator import Instrumentator  # noqa: E402
+
+from app.api.progress import router as progress_router  # noqa: E402
+from app.core.database import engine, init_db  # noqa: E402
 
 app = FastAPI(title="SmartCourse — Progress Service", version="1.0.0")
 app.include_router(progress_router)
+
+FastAPIInstrumentor.instrument_app(app)
+SQLAlchemyInstrumentor().instrument(engine=engine)
+HTTPXClientInstrumentor().instrument()
+Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
 
 @app.on_event("startup")

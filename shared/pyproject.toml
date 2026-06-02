@@ -3,7 +3,15 @@ name = "smartcourse-shared"
 version = "0.1.0"
 description = "Shared JWT verification and Kafka event contracts for SmartCourse microservices"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+  # OpenTelemetry core — tracing SDK + OTLP/HTTP exporter (avoids grpcio build)
+  "opentelemetry-sdk>=1.24.0",
+  "opentelemetry-exporter-otlp-proto-http>=1.24.0",
+  # Prometheus client for non-FastAPI services (metrics server)
+  "prometheus-client>=0.20.0",
+  # Structured JSON logging
+  "python-json-logger>=2.0.7",
+]
 
 [build-system]
 requires = ["setuptools>=61.0"]

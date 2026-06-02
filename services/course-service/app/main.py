@@ -11,6 +11,7 @@ from prometheus_fastapi_instrumentator import Instrumentator  # noqa: E402
 from app.api.courses import router as courses_router  # noqa: E402
 from app.api.lessons import router as lessons_router  # noqa: E402
 from app.api.modules import router as modules_router  # noqa: E402
+from app.core.cache import connect_redis, disconnect_redis  # noqa: E402
 from app.core.database import engine, init_db  # noqa: E402
 
 app = FastAPI(title="SmartCourse — Course Service", version="1.0.0")
@@ -26,6 +27,12 @@ Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
+    connect_redis()
+
+
+@app.on_event("shutdown")
+def on_shutdown() -> None:
+    disconnect_redis()
 
 
 @app.get("/health")

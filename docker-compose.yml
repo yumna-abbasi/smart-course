@@ -142,6 +142,22 @@ services:
 
   # ── Other infrastructure ─────────────────────────────────────────────────
 
+  redis:
+    image: redis:7-alpine
+    container_name: smartcourse-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   mongodb:
     image: mongo:7
     container_name: smartcourse-mongodb
@@ -376,6 +392,7 @@ services:
       S3_SECRET_ACCESS_KEY: minioadmin
       S3_REGION: us-east-1
       S3_LESSON_BUCKET: lesson-content
+      REDIS_URL: redis://redis:6379/0
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
       OTEL_SERVICE_NAME: course-service
     ports:
@@ -387,6 +404,8 @@ services:
         condition: service_started
       minio:
         condition: service_started
+      redis:
+        condition: service_healthy
       jaeger:
         condition: service_started
     networks:
@@ -445,6 +464,7 @@ services:
       JWT_SECRET_KEY: change-me-in-production
       COURSE_SERVICE_URL: http://course-service:8002
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      REDIS_URL: redis://redis:6379/1
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
       OTEL_SERVICE_NAME: enrollment-service
     ports:
@@ -453,6 +473,8 @@ services:
       postgres-enrollments:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       jaeger:
         condition: service_started
@@ -477,6 +499,7 @@ services:
       TEMPORAL_SERVER_URL: temporal:7233
       TEMPORAL_TASK_QUEUE: course-publishing
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      REDIS_URL: redis://redis:6379/2
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
       OTEL_SERVICE_NAME: progress-service
     ports:
@@ -485,6 +508,8 @@ services:
       postgres-progress:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       jaeger:
         condition: service_started
@@ -507,6 +532,7 @@ services:
       JWT_SECRET_KEY: change-me-in-production
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       KAFKA_ANALYTICS_GROUP_ID: analytics-service
+      REDIS_URL: redis://redis:6379/3
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
       OTEL_SERVICE_NAME: analytics-service
     ports:
@@ -515,6 +541,8 @@ services:
       postgres-analytics:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       jaeger:
         condition: service_started
@@ -615,6 +643,7 @@ volumes:
   mongodb_data:
   minio_data:
   rabbitmq_data:
+  redis_data:
   prometheus_data:
   grafana_data:
 

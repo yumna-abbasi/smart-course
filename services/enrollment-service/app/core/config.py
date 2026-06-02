@@ -10,6 +10,7 @@ class Settings:
     jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "change-me-in-env")
     course_service_url: str = os.getenv("COURSE_SERVICE_URL", "http://course-service:8002")
     kafka_bootstrap_servers: str = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
+    redis_url: str = os.getenv("REDIS_URL", "redis://redis:6379/1")
 
 
 settings = Settings()

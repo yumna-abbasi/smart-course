@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.clients.enrollment_client import get_enrollment
 from app.clients.kafka_producer import publish_domain_event
 from app.core.auth import CurrentUser, UserRole, get_current_user
+from app.core.cache import cache_delete, cache_get, cache_set, progress_key
 from app.core.database import get_db
 from app.models import EnrollmentStatus, LearnerProgress
 from app.schemas import ProgressRead, ProgressUpdate
@@ -57,6 +58,12 @@ def get_progress_by_student_course(
     current_user: CurrentUser = Depends(get_current_user),
 ) -> ProgressRead:
     _ensure_can_read(current_user, student_id)
+
+    key = progress_key(str(student_id), str(course_id))
+    cached = cache_get(key)
+    if cached is not None:
+        return ProgressRead(**cached)
+
     progress = db.scalar(
         select(LearnerProgress).where(
             LearnerProgress.user_id == student_id,
@@ -65,7 +72,10 @@ def get_progress_by_student_course(
     )
     if progress is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Progress not found")
-    return _to_progress_read(progress)
+
+    result = _to_progress_read(progress)
+    cache_set(key, result.model_dump(mode="json"))
+    return result
 
 
 @router.put("/progress/{progress_id}", response_model=ProgressRead)
@@ -114,6 +124,9 @@ async def update_progress(
 
     db.commit()
     db.refresh(progress)
+
+    # Invalidate the cached progress summary so readers get fresh data.
+    cache_delete(progress_key(str(progress.user_id), str(progress.course_id)))
 
     try:
         event_payload = {

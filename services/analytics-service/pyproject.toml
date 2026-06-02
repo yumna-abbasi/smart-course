@@ -10,6 +10,7 @@ dependencies = [
   "psycopg2-binary>=2.9.12",
   "aiokafka",
   "smartcourse-shared",
+  "redis>=5.0.0",
   # Observability
   "opentelemetry-instrumentation-fastapi>=0.45b0",
   "opentelemetry-instrumentation-sqlalchemy>=0.45b0",

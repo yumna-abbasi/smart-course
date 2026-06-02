@@ -15,6 +15,7 @@ class Settings:
     s3_secret_access_key: str = os.getenv("S3_SECRET_ACCESS_KEY", "minioadmin")
     s3_region: str = os.getenv("S3_REGION", "us-east-1")
     s3_lesson_bucket: str = os.getenv("S3_LESSON_BUCKET", "lesson-content")
+    redis_url: str = os.getenv("REDIS_URL", "redis://redis:6379/0")
 
 
 settings = Settings()

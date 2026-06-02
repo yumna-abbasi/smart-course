@@ -4,6 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 
+from app.core.cache import cache_invalidate_all_analytics
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models import AnalyticsFailedEventLog, CompletionFact, EnrollmentFact
@@ -91,6 +92,7 @@ async def _handle_event(event: dict, metadata: KafkaEventMetadata) -> None:
                     )
                 )
                 db.commit()
+                cache_invalidate_all_analytics()
                 return
 
             if event_type == COURSE_COMPLETED:
@@ -123,6 +125,7 @@ async def _handle_event(event: dict, metadata: KafkaEventMetadata) -> None:
                     completion_fact.days_to_complete = max(days_to_complete, 0)
                     completion_fact.completed_at = completed_at
                 db.commit()
+                cache_invalidate_all_analytics()
         finally:
             db.close()
 

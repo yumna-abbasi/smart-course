@@ -12,6 +12,13 @@ from sqlalchemy.orm import Session
 from app.clients.course_client import get_course
 from app.clients.kafka_producer import publish_domain_event
 from app.core.auth import CurrentUser, UserRole, get_current_user, require_instructor_or_admin
+from app.core.cache import (
+    cache_delete,
+    cache_get,
+    cache_set,
+    enrollment_key,
+    enrollment_student_course_key,
+)
 from app.core.database import get_db
 from app.models import Enrollment, EnrollmentStatus
 from app.schemas import EnrollmentCreate, EnrollmentRead
@@ -50,6 +57,15 @@ async def _validate_enrollment_creation(db: Session, student_id: UUID, course_id
             detail="Course must be published before enrollment",
         )
 
+    # Check for existing active enrollment — try cache first.
+    sc_key = enrollment_student_course_key(str(student_id), str(course_id))
+    cached_status = cache_get(sc_key)
+    if cached_status is not None and cached_status.get("active"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Student is already enrolled in this course",
+        )
+
     existing = db.scalar(
         select(Enrollment.id).where(
             Enrollment.user_id == student_id,
@@ -57,6 +73,7 @@ async def _validate_enrollment_creation(db: Session, student_id: UUID, course_id
         )
     )
     if existing is not None:
+        cache_set(sc_key, {"active": True})
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Student is already enrolled in this course",
@@ -101,7 +118,14 @@ async def create_enrollment(
             detail="Enrollment already exists or idempotency key is duplicated",
         )
     db.refresh(enrollment)
+
+    # Cache the new enrollment by ID and mark student+course as active.
+    sc_key = enrollment_student_course_key(str(enrollment.user_id), str(enrollment.course_id))
+    cache_set(sc_key, {"active": True})
+    cache_set(enrollment_key(str(enrollment.id)), EnrollmentRead.model_validate(enrollment).model_dump(mode="json"))
+
     try:
+        course = await get_course(payload.course_id)
         await publish_domain_event(
             event_type=ENROLLMENT_CREATED,
             source_service="enrollment-service",
@@ -135,6 +159,13 @@ async def cancel_enrollment(
     enrollment.dropped_at = datetime.now(UTC).replace(tzinfo=None)
     db.commit()
     db.refresh(enrollment)
+
+    # Invalidate both the enrollment detail cache and the student+course active status.
+    cache_delete(
+        enrollment_key(str(enrollment_id)),
+        enrollment_student_course_key(str(enrollment.user_id), str(enrollment.course_id)),
+    )
+
     try:
         await publish_domain_event(
             event_type=ENROLLMENT_CANCELLED,
@@ -207,4 +238,10 @@ def get_enrollments_for_course(
 @router.get("/internal/enrollments/{enrollment_id}", response_model=EnrollmentRead, include_in_schema=False)
 def get_enrollment_internal(enrollment_id: UUID, db: Session = Depends(get_db)) -> Enrollment:
     """Unauthenticated internal endpoint for service-to-service calls within the cluster."""
-    return _get_enrollment_or_404(db, enrollment_id)
+    key = enrollment_key(str(enrollment_id))
+    cached = cache_get(key)
+    if cached is not None:
+        return EnrollmentRead(**cached)
+    enrollment = _get_enrollment_or_404(db, enrollment_id)
+    cache_set(key, EnrollmentRead.model_validate(enrollment).model_dump(mode="json"))
+    return enrollment

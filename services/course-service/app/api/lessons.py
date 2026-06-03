@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import List
+from typing import Annotated, List
 import uuid
 from uuid import UUID
 
@@ -117,10 +117,7 @@ def create_lesson(
     module_id: UUID = Form(..., examples=[""]),
     title: str = Form(..., examples=[""]),
     order_index: int = Form(...),
-    files: list[UploadFile] = File(
-        default_factory=list,
-        description="Upload one or multiple files (.pdf, .docx)",
-    ),
+    files: Annotated[list[UploadFile], File(description="Upload one or multiple files (.pdf, .docx)")] = [],
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_instructor_or_admin),
 ) -> Lesson:
@@ -154,10 +151,7 @@ def update_lesson(
     module_id: UUID | None = Form(default=None, examples=[""]),
     title: str | None = Form(default=None, examples=[""]),
     order_index: int | None = Form(default=None),
-    files: list[UploadFile] = File(
-        default_factory=list,
-        description="Upload one or multiple files (.pdf, .docx)",
-    ),
+    files: Annotated[list[UploadFile], File(description="Upload one or multiple files (.pdf, .docx)")] = [],
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_instructor_or_admin),
 ) -> Lesson:

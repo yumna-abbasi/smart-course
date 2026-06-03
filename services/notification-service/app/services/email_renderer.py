@@ -1,12 +1,13 @@
-"""
-Renders (to_address, subject, body) from a Kafka event payload.
-
-Email addresses are synthetic (<role>-<uuid>@smartcourse.local) because
-user email addresses are not carried in Kafka events.  In production this
-module would look up real addresses from user-service.
-"""
-
 from smartcourse_shared.events import COURSE_COMPLETED, COURSE_PUBLISHED, ENROLLMENT_CREATED
+
+
+def _recipient(payload: dict, id_field: str, email_field: str, role_prefix: str) -> str:
+    """Return the email address from the payload, falling back to a synthetic address."""
+    email = payload.get(email_field)
+    if email:
+        return email
+    uid = payload.get(id_field, "unknown")
+    return f"{role_prefix}-{uid}@smartcourse.local"
 
 
 def render_email(event_type: str, payload: dict) -> tuple[str, str, str]:
@@ -14,8 +15,7 @@ def render_email(event_type: str, payload: dict) -> tuple[str, str, str]:
     course_id = payload.get("course_id", "unknown")
 
     if event_type == ENROLLMENT_CREATED:
-        user_id = payload.get("user_id", "unknown")
-        to = f"user-{user_id}@smartcourse.local"
+        to = _recipient(payload, "user_id", "user_email", "user")
         subject = "You've been enrolled in a course"
         body = (
             f"Hi,\n\n"
@@ -26,8 +26,7 @@ def render_email(event_type: str, payload: dict) -> tuple[str, str, str]:
         )
 
     elif event_type == COURSE_PUBLISHED:
-        instructor_id = payload.get("instructor_id", "unknown")
-        to = f"instructor-{instructor_id}@smartcourse.local"
+        to = _recipient(payload, "instructor_id", "instructor_email", "instructor")
         subject = "Your course has been published"
         body = (
             f"Hi,\n\n"
@@ -37,8 +36,7 @@ def render_email(event_type: str, payload: dict) -> tuple[str, str, str]:
         )
 
     elif event_type == COURSE_COMPLETED:
-        user_id = payload.get("user_id", "unknown")
-        to = f"user-{user_id}@smartcourse.local"
+        to = _recipient(payload, "user_id", "user_email", "user")
         subject = "Congratulations — you completed a course!"
         body = (
             f"Hi,\n\n"

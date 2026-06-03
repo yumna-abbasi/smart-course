@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.clients.course_client import get_course
 from app.clients.kafka_producer import publish_domain_event
+from app.clients.user_client import get_user_email
 from app.core.auth import CurrentUser, UserRole, get_current_user, require_instructor_or_admin
 from app.core.cache import (
     cache_delete,
@@ -47,8 +48,8 @@ def _ensure_self_or_admin(actor: CurrentUser, student_id: UUID) -> None:
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions")
 
 
-async def _validate_enrollment_creation(db: Session, student_id: UUID, course_id: UUID) -> None:
-    # Verify course exists and is published via HTTP call to course-service.
+async def _validate_enrollment_creation(db: Session, student_id: UUID, course_id: UUID) -> dict:
+    """Validate and return the course dict. Raises HTTPException on any failure."""
     course = await get_course(course_id)
 
     if course.get("status") != "published":
@@ -93,6 +94,8 @@ async def _validate_enrollment_creation(db: Session, student_id: UUID, course_id
                 detail="Enrollment limit reached for this course",
             )
 
+    return course
+
 
 @router.post("/enrollments", response_model=EnrollmentRead, status_code=status.HTTP_201_CREATED)
 async def create_enrollment(
@@ -101,7 +104,7 @@ async def create_enrollment(
     current_user: CurrentUser = Depends(get_current_user),
 ) -> Enrollment:
     _ensure_student(current_user)
-    await _validate_enrollment_creation(db, current_user.id, payload.course_id)
+    course = await _validate_enrollment_creation(db, current_user.id, payload.course_id)
 
     enrollment = Enrollment(
         user_id=current_user.id,
@@ -124,8 +127,8 @@ async def create_enrollment(
     cache_set(sc_key, {"active": True})
     cache_set(enrollment_key(str(enrollment.id)), EnrollmentRead.model_validate(enrollment).model_dump(mode="json"))
 
+    user_email = await get_user_email(enrollment.user_id)
     try:
-        course = await get_course(payload.course_id)
         await publish_domain_event(
             event_type=ENROLLMENT_CREATED,
             source_service="enrollment-service",
@@ -137,6 +140,7 @@ async def create_enrollment(
                 "status": enrollment.status.value,
                 "enrolled_at": enrollment.enrolled_at.isoformat() if enrollment.enrolled_at else None,
                 "instructor_id": course.get("instructor_id"),
+                "user_email": user_email,
             },
         )
     except Exception:

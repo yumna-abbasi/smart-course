@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.clients.enrollment_client import get_enrollment
 from app.clients.kafka_producer import publish_domain_event
+from app.clients.user_client import get_user_email
 from app.core.auth import CurrentUser, UserRole, get_current_user
 from app.core.cache import cache_delete, cache_get, cache_set, progress_key
 from app.core.database import get_db
@@ -148,11 +149,13 @@ async def update_progress(
             progress.enrollment_status == EnrollmentStatus.completed
             and previous_status != EnrollmentStatus.completed
         ):
+            user_email = await get_user_email(progress.user_id)
+            completion_payload = {**event_payload, "user_email": user_email}
             await publish_domain_event(
                 event_type=COURSE_COMPLETED,
                 source_service="progress-service",
                 key=str(progress.enrollment_id),
-                payload=event_payload,
+                payload=completion_payload,
             )
             completion_workflow_id = f"course-completion-{progress.enrollment_id}-{uuid.uuid4()}"
             await start_course_completion_workflow(
@@ -161,6 +164,7 @@ async def update_progress(
                 course_id=progress.course_id,
                 workflow_id=completion_workflow_id,
             )
+
     except Exception:
         logger.exception("Failed to publish progress events for progress_id=%s", progress.enrollment_id)
 

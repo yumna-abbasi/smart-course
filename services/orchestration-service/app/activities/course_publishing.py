@@ -17,6 +17,7 @@ from app.models import (
     PublishingJobStatus,
 )
 from app.services.kafka_producer import publish_domain_event
+from app.services.user_client import get_user_email
 from smartcourse_shared.events import COURSE_PUBLISHED
 
 logger = logging.getLogger(__name__)
@@ -181,6 +182,7 @@ async def finalize_course_publication(
                     "instructor_id": str(course.instructor_id),
                     "status": course.status.value,
                     "published_at": now_utc.isoformat(),
+                    "instructor_email": await get_user_email(str(course.instructor_id)),
                 }
             else:
                 course.status = CourseStatus.failed

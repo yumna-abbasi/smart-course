@@ -25,7 +25,6 @@ async def run_worker() -> None:
             get_course_instructor_id,
             trigger_generate_certificate_task,
             trigger_process_course_content_task,
-            trigger_send_notification_task,
             trigger_upload_asset_to_s3_task,
         )
         from app.activities.course_publishing import (
@@ -56,7 +55,6 @@ async def run_worker() -> None:
                     finalize_course_publication,
                     trigger_process_course_content_task,
                     trigger_upload_asset_to_s3_task,
-                    trigger_send_notification_task,
                     trigger_generate_certificate_task,
                     get_course_instructor_id,
                 ],

@@ -1,12 +1,13 @@
-import json
+import logging
 from uuid import UUID
 
 from temporalio import activity
 
-from app.core.config import settings
 from app.db.session import SessionLocal
 from app.models import Course
 from app.services.celery_dispatcher import dispatch_celery_task
+
+logger = logging.getLogger(__name__)
 
 
 @activity.defn(name="trigger_process_course_content_task")
@@ -14,47 +15,27 @@ async def trigger_process_course_content_task(
     course_id: str,
     content_version_id: str,
 ) -> dict:
-    return await dispatch_celery_task(
-        "process_course_content_task",
-        kwargs={
-            "course_id": course_id,
-            "content_version_id": content_version_id,
-        },
+    """Enqueue content processing on the Celery content worker and return immediately."""
+    task_id = dispatch_celery_task(
+        "process_course_content",
+        kwargs={"course_id": course_id, "content_version_id": content_version_id},
     )
+    logger.info("Dispatched process_course_content task_id=%s", task_id)
+    return {"task_id": task_id, "content_version_id": content_version_id}
 
 
 @activity.defn(name="trigger_upload_asset_to_s3_task")
 async def trigger_upload_asset_to_s3_task(
     course_id: str,
-    payload: dict,
+    content_version_id: str,
 ) -> dict:
-    return await dispatch_celery_task(
-        "upload_asset_to_s3_task",
-        kwargs={
-            "bucket": settings.s3_lesson_bucket,
-            "key": f"course-publishing/{course_id}/content-summary.json",
-            "body": json.dumps(payload),
-            "content_type": "application/json",
-        },
+    """Enqueue S3 upload on the Celery S3 worker and return immediately."""
+    task_id = dispatch_celery_task(
+        "upload_asset_to_s3",
+        kwargs={"course_id": course_id, "content_version_id": content_version_id},
     )
-
-
-@activity.defn(name="trigger_send_notification_task")
-async def trigger_send_notification_task(
-    recipient_user_id: str,
-    trigger_event: str,
-    context_data: dict | None = None,
-    template_name: str | None = None,
-) -> dict:
-    return await dispatch_celery_task(
-        "send_notification_task",
-        kwargs={
-            "recipient_user_id": recipient_user_id,
-            "trigger_event": trigger_event,
-            "context_data": context_data or {},
-            "template_name": template_name,
-        },
-    )
+    logger.info("Dispatched upload_asset_to_s3 task_id=%s", task_id)
+    return {"task_id": task_id}
 
 
 @activity.defn(name="trigger_generate_certificate_task")
@@ -63,14 +44,13 @@ async def trigger_generate_certificate_task(
     user_id: str,
     course_id: str,
 ) -> dict:
-    return await dispatch_celery_task(
-        "generate_certificate_task",
-        kwargs={
-            "enrollment_id": enrollment_id,
-            "user_id": user_id,
-            "course_id": course_id,
-        },
+    """Enqueue certificate generation on the Celery cert worker and return immediately."""
+    task_id = dispatch_celery_task(
+        "generate_certificate",
+        kwargs={"enrollment_id": enrollment_id, "user_id": user_id, "course_id": course_id},
     )
+    logger.info("Dispatched generate_certificate task_id=%s", task_id)
+    return {"task_id": task_id}
 
 
 @activity.defn(name="get_course_instructor_id")

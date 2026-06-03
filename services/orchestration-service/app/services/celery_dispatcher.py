@@ -1,15 +1,12 @@
-import asyncio
-
-from app.core.config import settings
 from app.worker.celery_app import celery_app
 
 
-async def dispatch_celery_task(
-    task_name: str,
-    *,
-    kwargs: dict,
-    timeout: int | None = None,
-):
+def dispatch_celery_task(task_name: str, *, kwargs: dict) -> str:
+    """Publish a task to RabbitMQ and return the task ID immediately (fire-and-forget).
+
+    send_task() is a thin non-blocking AMQP publish — it does not wait for the
+    Celery worker to execute or finish. The caller gets back a task ID that can
+    be used for status queries but is not required.
+    """
     result = celery_app.send_task(task_name, kwargs=kwargs)
-    wait_timeout = timeout if timeout is not None else settings.celery_task_timeout_seconds
-    return await asyncio.to_thread(result.get, timeout=wait_timeout)
+    return result.id

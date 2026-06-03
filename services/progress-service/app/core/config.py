@@ -9,6 +9,7 @@ class Settings:
     )
     jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "change-me-in-env")
     enrollment_service_url: str = os.getenv("ENROLLMENT_SERVICE_URL", "http://enrollment-service:8003")
+    user_service_url: str = os.getenv("USER_SERVICE_URL", "http://user-service:8001")
     temporal_server_url: str = os.getenv("TEMPORAL_SERVER_URL", "temporal:7233")
     temporal_task_queue: str = os.getenv("TEMPORAL_TASK_QUEUE", "course-publishing")
     kafka_bootstrap_servers: str = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")

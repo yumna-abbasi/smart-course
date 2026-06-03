@@ -1,0 +1,108 @@
+sequenceDiagram
+    autonumber
+
+    actor I as Instructor (Swagger)
+    participant AS as Auth Service
+    participant CS as Course Service
+    participant DB as courses_db
+    participant S3 as S3 Bucket
+    participant OS as Orchestration Service
+    participant TW as Temporal Worker
+    participant RMQ as RabbitMQ
+    participant CEL as Celery Workers
+    participant K as Kafka
+    participant NS as Notification Service
+
+    rect rgb(230, 241, 251)
+        Note over I,S3: Phase A — Course setup (draft state)
+
+        I->>AS: POST /auth/login
+        AS-->>I: JWT token (role: instructor)
+
+        I->>CS: POST /courses (title, description)
+        CS->>DB: INSERT course (status='draft')
+        DB-->>CS: course_id
+        CS-->>I: 201 Created + course_id
+
+        I->>CS: POST /courses/{course_id}/modules
+        CS->>DB: INSERT module linked to course
+        DB-->>CS: module_id
+        CS-->>I: 201 Created + module_id
+
+        I->>CS: POST /modules/{module_id}/lessons + content files
+        CS->>DB: INSERT lesson linked to module
+        CS->>S3: Upload content files
+        S3-->>CS: File keys confirmed
+        DB-->>CS: lesson_id
+        CS-->>I: 201 Created + lesson_id + file keys
+    end
+
+    rect rgb(225, 215, 245)
+        Note over I,OS: Phase B — Publish initiated
+
+        I->>CS: POST /courses/{course_id}/publish
+        CS->>CS: Validate JWT + instructor owns course
+        CS->>DB: UPDATE courses SET status='publishing'
+        DB-->>CS: OK
+        CS->>OS: start_workflow(CoursePublishingWorkflow, course_id)
+        OS-->>CS: workflow_id
+        CS-->>I: 202 Accepted + workflow_id
+    end
+
+    rect rgb(215, 200, 240)
+        Note over TW,DB: Phase C — Temporal worker activities
+
+        activate TW
+
+        TW->>DB: activity: validate_course_structure
+        Note right of DB: Check modules, lessons,\ncontent files all present
+        DB-->>TW: Validation passed
+
+        TW->>DB: activity: validate_instructor
+        Note right of DB: Confirm instructor_id\nexists and is valid
+        DB-->>TW: Instructor valid
+
+        TW->>DB: activity: build_course_snapshot
+        DB-->>TW: Full course tree (modules + lessons + file keys)
+        TW->>TW: Assemble structured JSON snapshot
+    end
+
+    rect rgb(255, 235, 210)
+        Note over TW: Phase D — Celery task dispatch (via RabbitMQ)
+
+        TW->>RMQ: activity: dispatch_content_task (queue: content_processing)
+        RMQ->>CEL: Deliver task to Content Processing Worker
+        activate CEL
+        CEL->>CEL: Chunk lesson content
+        CEL->>S3: Upload content summary
+        S3-->>CEL: Upload confirmed
+        CEL->>RMQ: basic_ack (task complete)
+        deactivate CEL
+
+        TW->>RMQ: activity: dispatch_s3_task (queue: s3_upload)
+        RMQ->>CEL: Deliver task to S3 Upload Worker
+        activate CEL
+        CEL->>S3: Upload processed assets
+        S3-->>CEL: Presigned URLs returned
+        CEL->>DB: UPDATE lesson file references with S3 URLs
+        DB-->>CEL: OK
+        CEL->>RMQ: basic_ack (task complete)
+        deactivate CEL
+    end
+
+    rect rgb(210, 235, 220)
+        Note over TW,NS: Phase E — Finalise and notify
+
+        TW->>DB: activity: mark_published
+        DB-->>TW: status='published', published_at=now() committed
+
+        TW->>K: activity: emit course.published event
+        K-->>TW: Offset committed
+        deactivate TW
+
+        K->>NS: Consume course.published
+        activate NS
+        NS->>NS: Look up instructor email
+        NS->>I: Send email — course successfully published
+        deactivate NS
+    end

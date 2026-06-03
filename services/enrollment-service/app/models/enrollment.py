@@ -53,21 +53,6 @@ class Enrollment(Base):
     # Cross-service relationships (user, course, learner_progress) removed.
 
 
-class EnrollmentEligibilityCheck(Base):
-    __tablename__ = "enrollment_eligibility_checks"
-    __table_args__ = {"schema": _SCHEMA}
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    # Cross-service references — plain UUIDs, no FK constraints.
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
-    course_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
-    prerequisites_met: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    capacity_available: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    already_enrolled: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    checked_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False, server_default=func.now())
-
-
 class EnrollmentEvent(Base):
     __tablename__ = "enrollment_events"
     __table_args__ = {"schema": _SCHEMA}

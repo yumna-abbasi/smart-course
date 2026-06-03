@@ -1,6 +1,5 @@
 from app.models.enrollment import (
     Enrollment,
-    EnrollmentEligibilityCheck,
     EnrollmentEvent,
     EnrollmentEventType,
     EnrollmentStatus,
@@ -8,7 +7,6 @@ from app.models.enrollment import (
 
 __all__ = [
     "Enrollment",
-    "EnrollmentEligibilityCheck",
     "EnrollmentEvent",
     "EnrollmentEventType",
     "EnrollmentStatus",

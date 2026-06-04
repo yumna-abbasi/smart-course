@@ -2,7 +2,7 @@ import enum
 import uuid
 
 from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, String, UniqueConstraint, func
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -51,10 +51,6 @@ class LearnerProgress(Base):
         back_populates="learner_progress",
         cascade="all, delete-orphan",
     )
-    quiz_attempts: Mapped[list["QuizAttempt"]] = relationship(
-        back_populates="learner_progress",
-        cascade="all, delete-orphan",
-    )
     certificates: Mapped[list["Certificate"]] = relationship(
         back_populates="learner_progress",
         cascade="all, delete-orphan",
@@ -86,27 +82,6 @@ class LessonCompletion(Base):
     completed_at: Mapped[DateTime | None] = mapped_column(DateTime, nullable=True)
 
     learner_progress: Mapped[LearnerProgress] = relationship(back_populates="lesson_completions")
-
-
-class QuizAttempt(Base):
-    __tablename__ = "quiz_attempt"
-    __table_args__ = {"schema": _SCHEMA}
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    enrollment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey(f"{_SCHEMA}.learner_progress.enrollment_id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    # Cross-service reference to courses.lessons.id; intentionally not a FK.
-    lesson_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
-    score: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    max_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    passed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
-    answers: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
-    attempted_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False, server_default=func.now())
-
-    learner_progress: Mapped[LearnerProgress] = relationship(back_populates="quiz_attempts")
 
 
 class Certificate(Base):

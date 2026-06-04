@@ -1,0 +1,82 @@
+sequenceDiagram
+    autonumber
+
+    actor S as Student
+    participant ES as Enrollment Service
+    participant EDB as enrollments_db
+    participant RC as Redis Cache
+    participant K as Kafka
+    participant NS as Notification Service
+    participant US as User Service
+    participant RMQ as RabbitMQ
+    participant CEL as Celery Worker
+    participant PS as Progress Service
+    participant PDB as progress_db
+    participant AS as Analytics Service
+    participant ADB as analytics_db
+
+    rect rgb(230, 241, 251)
+        Note over S,RC: Student enrollment
+
+        S->>ES: POST /enrollments (course_id, student_id)
+        activate ES
+
+        ES->>EDB: CHECK enrollment limit not reached
+        EDB-->>ES: Current enrollment count
+        ES->>EDB: CHECK student not already enrolled
+        EDB-->>ES: No existing record found
+
+        ES->>EDB: INSERT enrollment record
+        EDB-->>ES: OK
+
+        ES->>RC: WRITE enrollment to cache
+        RC-->>ES: Cached
+
+        ES-->>S: 201 Created
+        deactivate ES
+    end
+
+    rect rgb(250, 238, 218)
+        Note over ES,K: Event fan-out
+
+        ES->>K: publish EnrollmentCreated (course_id, student_id)
+        K-->>ES: Offset committed
+    end
+
+    rect rgb(225, 215, 245)
+        Note over NS,CEL: Notification Service
+
+        K->>NS: consume EnrollmentCreated
+        activate NS
+        NS->>US: GET /internal/users/{student_id}
+        US-->>NS: student email
+        NS->>RMQ: dispatch Celery task (send_enrollment_email)
+        RMQ->>CEL: deliver task to Notification Worker
+        activate CEL
+        CEL->>S: Send enrollment confirmation email
+        CEL->>RMQ: basic_ack
+        deactivate CEL
+        deactivate NS
+    end
+
+    rect rgb(215, 240, 225)
+        Note over PS,PDB: Progress Service
+
+        K->>PS: consume EnrollmentCreated
+        activate PS
+        PS->>PDB: INSERT progress record (student_id, course_id, completion=0%)
+        PDB-->>PS: OK
+        deactivate PS
+    end
+
+    rect rgb(255, 235, 210)
+        Note over AS,ADB: Analytics Service
+
+        K->>AS: consume EnrollmentCreated
+        activate AS
+        AS->>ADB: INCREMENT enrollment count for course
+        AS->>ADB: UPDATE course popularity metrics
+        AS->>ADB: INSERT enrollment timestamp record
+        ADB-->>AS: OK
+        deactivate AS
+    end

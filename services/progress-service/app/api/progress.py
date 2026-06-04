@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.clients.enrollment_client import get_enrollment
 from app.clients.kafka_producer import publish_domain_event
 from app.clients.user_client import get_user_email
 from app.core.auth import CurrentUser, UserRole, get_current_user
@@ -89,20 +88,7 @@ async def update_progress(
     progress = db.get(LearnerProgress, progress_id)
 
     if progress is None:
-        # First update: validate enrollment exists in enrollment-service, then seed the row.
-        enrollment = await get_enrollment(progress_id)
-        progress = LearnerProgress(
-            enrollment_id=UUID(enrollment["id"]),
-            user_id=UUID(enrollment["user_id"]),
-            course_id=UUID(enrollment["course_id"]),
-            enrollment_status=EnrollmentStatus(enrollment["status"]),
-            started_at=datetime.fromisoformat(enrollment["enrolled_at"]) if enrollment.get("enrolled_at") else None,
-            completed_at=datetime.fromisoformat(enrollment["completed_at"]) if enrollment.get("completed_at") else None,
-            completion_percentage=0.0,
-            total_lessons=0,
-            completed_lessons=0,
-        )
-        db.add(progress)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Progress not found")
 
     _ensure_can_write(current_user, progress)
     previous_status = progress.enrollment_status

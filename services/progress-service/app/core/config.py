@@ -13,6 +13,7 @@ class Settings:
     temporal_server_url: str = os.getenv("TEMPORAL_SERVER_URL", "temporal:7233")
     temporal_task_queue: str = os.getenv("TEMPORAL_TASK_QUEUE", "course-publishing")
     kafka_bootstrap_servers: str = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
+    kafka_progress_group_id: str = os.getenv("KAFKA_PROGRESS_GROUP_ID", "progress-service")
     redis_url: str = os.getenv("REDIS_URL", "redis://redis:6379/2")
 
 

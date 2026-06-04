@@ -134,7 +134,6 @@ class Lesson(Base):
 
     module: Mapped[Module] = relationship(back_populates="lessons")
     contents: Mapped[list["Content"]] = relationship(back_populates="lesson", cascade="all, delete-orphan")
-    # Cross-service relationships (lesson_completions, quiz_attempts) removed.
 
 
 class Content(Base):

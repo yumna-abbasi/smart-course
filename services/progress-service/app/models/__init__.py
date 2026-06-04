@@ -3,7 +3,6 @@ from app.models.progress import (
     EnrollmentStatus,
     LearnerProgress,
     LessonCompletion,
-    QuizAttempt,
 )
 
 __all__ = [
@@ -11,5 +10,4 @@ __all__ = [
     "EnrollmentStatus",
     "LearnerProgress",
     "LessonCompletion",
-    "QuizAttempt",
 ]

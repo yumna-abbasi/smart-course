@@ -78,32 +78,31 @@ def _validate_lesson_file(upload: UploadFile) -> None:
     if suffix not in allowed_suffixes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only .pdf and .docx files are allowed",
+            detail="Only .pdf or .docx file is allowed",
         )
 
 
-def _store_lesson_files(db: Session, lesson: Lesson, files: list[UploadFile]) -> None:
-    if not files:
+def _store_lesson_file(db: Session, lesson: Lesson, file: UploadFile) -> None:
+    if not file:
         return
     ensure_bucket_exists(settings.s3_lesson_bucket)
-    for upload in files:
-        _validate_lesson_file(upload)
-        object_key = f"lessons/{lesson.id}/{uuid.uuid4()}-{_safe_filename(upload.filename)}"
-        upload.file.seek(0, 2)
-        file_size_bytes = upload.file.tell()
-        upload.file.seek(0)
-        upload_lesson_file(upload.file, object_key, upload.content_type)
-        db.add(
-            Content(
-                lesson_id=lesson.id,
-                s3_bucket=settings.s3_lesson_bucket,
-                s3_key=object_key,
-                mime_type=upload.content_type,
-                file_size_bytes=file_size_bytes,
-                processing_status=ContentProcessingStatus.pending,
-            )
+    _validate_lesson_file(file)
+    object_key = f"lessons/{lesson.id}/{uuid.uuid4()}-{_safe_filename(file.filename)}"
+    file.file.seek(0, 2)
+    file_size_bytes = file.file.tell()
+    file.file.seek(0)
+    upload_lesson_file(file.file, object_key, file.content_type)
+    db.add(
+        Content(
+            lesson_id=lesson.id,
+            s3_bucket=settings.s3_lesson_bucket,
+            s3_key=object_key,
+            mime_type=file.content_type,
+            file_size_bytes=file_size_bytes,
+            processing_status=ContentProcessingStatus.pending,
         )
-        upload.file.close()
+    )
+    file.file.close()
 
 
 @router.get("", response_model=List[LessonRead])
@@ -112,12 +111,12 @@ def get_lessons(db: Session = Depends(get_db)) -> List[Lesson]:
 
 
 @router.post("", response_model=LessonRead, status_code=status.HTTP_201_CREATED)
-def create_lesson(
+async def create_lesson(
     course_id: UUID = Form(..., examples=[""]),
     module_id: UUID = Form(..., examples=[""]),
     title: str = Form(..., examples=[""]),
     order_index: int = Form(...),
-    files: Annotated[list[UploadFile], File(description="Upload one or multiple files (.pdf, .docx)")] = [],
+    file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_instructor_or_admin),
 ) -> Lesson:
@@ -126,7 +125,7 @@ def create_lesson(
     lesson = Lesson(module_id=module_id, title=title, order_index=order_index)
     db.add(lesson)
     db.flush()
-    _store_lesson_files(db, lesson, files)
+    _store_lesson_file(db, lesson, file)
     try:
         db.commit()
     except IntegrityError:
@@ -151,7 +150,7 @@ def update_lesson(
     module_id: UUID | None = Form(default=None, examples=[""]),
     title: str | None = Form(default=None, examples=[""]),
     order_index: int | None = Form(default=None),
-    files: Annotated[list[UploadFile], File(description="Upload one or multiple files (.pdf, .docx)")] = [],
+    file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_instructor_or_admin),
 ) -> Lesson:
@@ -170,7 +169,7 @@ def update_lesson(
         lesson.title = title
     if order_index is not None:
         lesson.order_index = order_index
-    _store_lesson_files(db, lesson, files)
+    _store_lesson_file(db, lesson, file)
     try:
         db.commit()
     except IntegrityError:

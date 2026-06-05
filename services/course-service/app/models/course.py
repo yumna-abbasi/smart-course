@@ -90,8 +90,6 @@ class Course(Base):
         cascade="all, delete-orphan",
         foreign_keys="CoursePrerequisite.required_course_id",
     )
-    # Cross-service relationships (enrollments, learner_progresses, certificates,
-    # eligibility_checks) are removed — those tables live in separate services.
 
 
 class Module(Base):

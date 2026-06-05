@@ -26,3 +26,11 @@ class ProgressUpdate(BaseModel):
     status: EnrollmentStatus | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None
+
+
+class CertificateCreate(BaseModel):
+    enrollment_id: UUID
+    user_id: UUID
+    course_id: UUID
+    certificate_number: str
+    s3_key: str

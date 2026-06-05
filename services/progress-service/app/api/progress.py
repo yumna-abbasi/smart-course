@@ -12,8 +12,8 @@ from app.clients.user_client import get_user_email
 from app.core.auth import CurrentUser, UserRole, get_current_user
 from app.core.cache import cache_delete, cache_get, cache_set, progress_key
 from app.core.database import get_db
-from app.models import EnrollmentStatus, LearnerProgress
-from app.schemas import ProgressRead, ProgressUpdate
+from app.models import Certificate, EnrollmentStatus, LearnerProgress
+from app.schemas import CertificateCreate, ProgressRead, ProgressUpdate
 from app.services.temporal import start_course_completion_workflow
 from smartcourse_shared.events import COURSE_COMPLETED, PROGRESS_UPDATED
 
@@ -105,8 +105,12 @@ async def update_progress(
     if payload.completed_at is not None:
         progress.completed_at = payload.completed_at
 
+    # Auto-complete when percentage hits 100, regardless of whether the caller set the status.
+    if progress.completion_percentage >= 100.0 and progress.enrollment_status != EnrollmentStatus.completed:
+        progress.enrollment_status = EnrollmentStatus.completed
+
     # Auto-stamp completion time on first transition to completed.
-    if payload.status == EnrollmentStatus.completed and progress.completed_at is None:
+    if progress.enrollment_status == EnrollmentStatus.completed and progress.completed_at is None:
         progress.completed_at = datetime.now(UTC).replace(tzinfo=None)
 
     db.commit()
@@ -155,3 +159,24 @@ async def update_progress(
         logger.exception("Failed to publish progress events for progress_id=%s", progress.enrollment_id)
 
     return _to_progress_read(progress)
+
+
+@router.post("/internal/certificates", status_code=status.HTTP_201_CREATED, include_in_schema=False)
+def create_certificate(payload: CertificateCreate, db: Session = Depends(get_db)) -> dict:
+    """Unauthenticated internal endpoint called by the certificate Celery worker after S3 upload."""
+    existing = db.scalar(
+        select(Certificate).where(Certificate.certificate_number == payload.certificate_number)
+    )
+    if existing is not None:
+        return {"certificate_number": existing.certificate_number, "s3_key": existing.s3_key}
+
+    cert = Certificate(
+        enrollment_id=payload.enrollment_id,
+        user_id=payload.user_id,
+        course_id=payload.course_id,
+        certificate_number=payload.certificate_number,
+        s3_key=payload.s3_key,
+    )
+    db.add(cert)
+    db.commit()
+    return {"certificate_number": cert.certificate_number, "s3_key": cert.s3_key}

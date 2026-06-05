@@ -19,6 +19,7 @@ class Settings:
     s3_secret_access_key: str = os.getenv("S3_SECRET_ACCESS_KEY", "minioadmin")
     s3_region: str = os.getenv("S3_REGION", "us-east-1")
     user_service_url: str = os.getenv("USER_SERVICE_URL", "http://user-service:8001")
+    progress_service_url: str = os.getenv("PROGRESS_SERVICE_URL", "http://progress-service:8004")
 
 
 settings = Settings()

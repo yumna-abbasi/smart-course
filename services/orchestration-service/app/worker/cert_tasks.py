@@ -2,6 +2,7 @@ import logging
 import uuid as _uuid_mod
 
 import boto3
+import httpx
 from botocore.exceptions import ClientError
 
 from app.core.config import settings
@@ -20,9 +21,24 @@ def _s3_client():
     )
 
 
+def _save_certificate_record(enrollment_id: str, user_id: str, course_id: str, certificate_number: str, s3_key: str) -> None:
+    response = httpx.post(
+        f"{settings.progress_service_url}/internal/certificates",
+        json={
+            "enrollment_id": enrollment_id,
+            "user_id": user_id,
+            "course_id": course_id,
+            "certificate_number": certificate_number,
+            "s3_key": s3_key,
+        },
+        timeout=10.0,
+    )
+    response.raise_for_status()
+
+
 @celery_app.task(name="generate_certificate", bind=True, max_retries=3, default_retry_delay=15)
 def generate_certificate(self, enrollment_id: str, user_id: str, course_id: str) -> dict:
-    """Generate a completion certificate stub and upload it to S3."""
+    """Generate a completion certificate stub, upload it to S3, and persist the record."""
     certificate_number = f"CERT-{str(_uuid_mod.uuid4()).replace('-', '').upper()[:12]}"
     cert_key = f"certificates/{enrollment_id}/{certificate_number}.txt"
     cert_body = (
@@ -45,6 +61,8 @@ def generate_certificate(self, enrollment_id: str, user_id: str, course_id: str)
             ContentType="text/plain",
         )
         logger.info("Certificate uploaded to s3://%s/%s", settings.s3_lesson_bucket, cert_key)
+        _save_certificate_record(enrollment_id, user_id, course_id, certificate_number, cert_key)
+        logger.info("Certificate record saved for enrollment_id=%s certificate_number=%s", enrollment_id, certificate_number)
         return {
             "certificate_id": certificate_number,
             "certificate_number": certificate_number,

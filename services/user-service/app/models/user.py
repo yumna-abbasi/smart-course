@@ -39,40 +39,12 @@ class User(Base):
         onupdate=func.now(),
     )
 
-    profile: Mapped["UserProfile"] = relationship(
-        back_populates="user",
-        uselist=False,
-        cascade="all, delete-orphan",
-    )
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
     )
     # enrollments, eligibility_checks, learner_progresses, certificates are owned
     # by enrollment-service and progress-service. No cross-service ORM relationships here.
-
-
-class UserProfile(Base):
-    __tablename__ = "user_profiles"
-    __table_args__ = {"schema": _SCHEMA}
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey(f"{_SCHEMA}.users.id", ondelete="CASCADE"),
-        unique=True,
-        nullable=False,
-    )
-    avatar_s3_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    timezone: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    updated_at: Mapped[DateTime] = mapped_column(
-        DateTime,
-        nullable=False,
-        server_default=func.now(),
-        onupdate=func.now(),
-    )
-
-    user: Mapped[User] = relationship(back_populates="profile")
 
 
 class RefreshToken(Base):

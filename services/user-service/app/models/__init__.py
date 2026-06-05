@@ -1,3 +1,3 @@
-from app.models.user import RefreshToken, User, UserProfile, UserRole
+from app.models.user import RefreshToken, User, UserRole
 
-__all__ = ["User", "UserProfile", "RefreshToken", "UserRole"]
+__all__ = ["User", "RefreshToken", "UserRole"]

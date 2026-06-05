@@ -1,7 +1,7 @@
 import enum
 import uuid
 
-from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -47,41 +47,10 @@ class LearnerProgress(Base):
         onupdate=func.now(),
     )
 
-    lesson_completions: Mapped[list["LessonCompletion"]] = relationship(
-        back_populates="learner_progress",
-        cascade="all, delete-orphan",
-    )
     certificates: Mapped[list["Certificate"]] = relationship(
         back_populates="learner_progress",
         cascade="all, delete-orphan",
     )
-
-
-class LessonCompletion(Base):
-    __tablename__ = "lesson_completion"
-    __table_args__ = (
-        UniqueConstraint(
-            "enrollment_id",
-            "lesson_id",
-            name="uq_lesson_completion_enrollment_lesson",
-        ),
-        {"schema": _SCHEMA},
-    )
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    enrollment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey(f"{_SCHEMA}.learner_progress.enrollment_id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    # Cross-service reference to courses.lessons.id; intentionally not a FK.
-    lesson_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
-    completed: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    time_spent_sec: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    watch_position_sec: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    completed_at: Mapped[DateTime | None] = mapped_column(DateTime, nullable=True)
-
-    learner_progress: Mapped[LearnerProgress] = relationship(back_populates="lesson_completions")
 
 
 class Certificate(Base):

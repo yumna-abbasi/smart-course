@@ -361,8 +361,38 @@ services:
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: "120"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
       OTEL_SERVICE_NAME: user-service
+      AUTH_SERVICE_URL: http://auth-service:8006
     ports:
       - "8001:8001"
+    depends_on:
+      postgres-users:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+      auth-service:
+        condition: service_healthy
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8001/health')\""]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    container_name: smartcourse-auth-service
+    environment:
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-users:5432/users_db
+      JWT_SECRET_KEY: change-me-in-production
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: "120"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: auth-service
+    ports:
+      - "8006:8006"
     depends_on:
       postgres-users:
         condition: service_healthy
@@ -371,7 +401,7 @@ services:
     networks:
       - smartcourse_net
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8001/health')\""]
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8006/health')\""]
       interval: 20s
       timeout: 5s
       retries: 5

@@ -6,9 +6,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.clients.auth_client import create_user as auth_create_user
+from app.clients.auth_client import update_password as auth_update_password
 from app.core.auth import get_current_user, require_admin
 from app.core.database import get_db
-from app.core.security import hash_password
 from app.models import User, UserRole
 from app.schemas import UserCreate, UserRead, UserUpdate
 
@@ -42,25 +43,14 @@ def get_users(db: Session = Depends(get_db), _: User = Depends(require_admin)) -
 @router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED)
 def create_user(
     payload: UserCreate,
-    db: Session = Depends(get_db),
     _: User = Depends(require_admin),
-) -> User:
-    data = payload.model_dump()
-    user = User(
-        email=data["email"],
-        hashed_password=hash_password(data["password"]),
-        full_name=data["full_name"],
-        role=data["role"],
+) -> dict:
+    return auth_create_user(
+        email=payload.email,
+        password=payload.password,
+        full_name=payload.full_name,
+        role=payload.role.value,
     )
-    db.add(user)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="User with this email already exists")
-
-    db.refresh(user)
-    return user
 
 
 # Return one user by UUID for self/admin.
@@ -89,7 +79,7 @@ def update_user(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only admins can change roles")
     password = changes.pop("password", None)
     if password is not None:
-        changes["hashed_password"] = hash_password(password)
+        auth_update_password(user_id, password)
 
     for field, value in changes.items():
         setattr(user, field, value)

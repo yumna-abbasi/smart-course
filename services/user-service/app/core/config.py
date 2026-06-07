@@ -12,6 +12,7 @@ class Settings:
     jwt_access_token_expire_minutes: int = int(
         os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "120")
     )
+    auth_service_url: str = os.getenv("AUTH_SERVICE_URL", "http://auth-service:8006")
 
 
 settings = Settings()

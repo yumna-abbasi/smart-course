@@ -5,7 +5,7 @@ from temporalio import activity
 
 from app.db.session import SessionLocal
 from app.models import Course
-from app.services.celery_dispatcher import dispatch_celery_task
+from app.clients.celery_dispatcher import dispatch_celery_task
 
 logger = logging.getLogger(__name__)
 

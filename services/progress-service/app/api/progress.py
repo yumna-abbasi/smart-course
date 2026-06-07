@@ -14,7 +14,7 @@ from app.core.cache import cache_delete, cache_get, cache_set, progress_key
 from app.core.database import get_db
 from app.models import Certificate, EnrollmentStatus, LearnerProgress
 from app.schemas import CertificateCreate, ProgressRead, ProgressUpdate
-from app.services.temporal import start_course_completion_workflow
+from app.clients.temporal import start_course_completion_workflow
 from smartcourse_shared.events import COURSE_COMPLETED, PROGRESS_UPDATED
 
 router = APIRouter(tags=["progress"])

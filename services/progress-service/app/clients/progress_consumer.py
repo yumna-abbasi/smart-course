@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models import EnrollmentStatus, LearnerProgress
-from app.services.kafka_consumer import KafkaEventMetadata, consume_events_forever
+from app.clients.kafka_consumer import KafkaEventMetadata, consume_events_forever
 from smartcourse_shared.events import ENROLLMENT_CREATED
 
 logger = logging.getLogger(__name__)

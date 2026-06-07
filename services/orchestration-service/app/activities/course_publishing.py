@@ -16,8 +16,8 @@ from app.models import (
     PublishingJob,
     PublishingJobStatus,
 )
-from app.services.kafka_producer import publish_domain_event
-from app.services.user_client import get_user_email
+from app.clients.kafka_producer import publish_domain_event
+from app.clients.user_client import get_user_email
 from smartcourse_shared.events import COURSE_PUBLISHED
 
 logger = logging.getLogger(__name__)

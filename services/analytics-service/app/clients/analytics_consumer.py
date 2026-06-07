@@ -8,7 +8,7 @@ from app.core.cache import cache_invalidate_all_analytics
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models import AnalyticsFailedEventLog, CompletionFact, EnrollmentFact
-from app.services.kafka_consumer import KafkaEventMetadata, consume_events_forever
+from app.clients.kafka_consumer import KafkaEventMetadata, consume_events_forever
 from smartcourse_shared.events import COURSE_COMPLETED, ENROLLMENT_CANCELLED, ENROLLMENT_CREATED
 from smartcourse_shared.telemetry import get_tracer
 

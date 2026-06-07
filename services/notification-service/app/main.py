@@ -8,7 +8,7 @@ import asyncio  # noqa: E402
 import logging  # noqa: E402
 
 from app.core.database import init_db  # noqa: E402
-from app.services.notification_consumer import run_notification_consumer  # noqa: E402
+from app.clients.notification_consumer import run_notification_consumer  # noqa: E402
 
 logger = logging.getLogger(__name__)
 

@@ -15,7 +15,7 @@ from prometheus_fastapi_instrumentator import Instrumentator  # noqa: E402
 from app.api.analytics import router as analytics_router  # noqa: E402
 from app.core.cache import connect_redis, disconnect_redis  # noqa: E402
 from app.core.database import engine, init_db  # noqa: E402
-from app.services.analytics_consumer import run_analytics_consumer  # noqa: E402
+from app.clients.analytics_consumer import run_analytics_consumer  # noqa: E402
 
 logger = logging.getLogger(__name__)
 

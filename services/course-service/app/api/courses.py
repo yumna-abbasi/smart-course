@@ -18,7 +18,7 @@ from app.core.cache import (
 from app.core.database import get_db
 from app.models import Course, CourseStatus, PublishingJob, PublishingJobStatus
 from app.schemas import CourseCreate, CourseRead, CourseUpdate
-from app.services.temporal import start_course_publishing_workflow
+from app.clients.temporal import start_course_publishing_workflow
 
 router = APIRouter(prefix="/courses", tags=["courses"])
 

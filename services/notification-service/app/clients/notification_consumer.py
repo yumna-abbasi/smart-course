@@ -11,8 +11,8 @@ from app.models.notification import (
     new_template_doc,
     new_workflow_execution_doc,
 )
-from app.services.email_renderer import render_email
-from app.services.kafka_consumer import KafkaEventMetadata, consume_events_forever
+from app.clients.email_renderer import render_email
+from app.clients.kafka_consumer import KafkaEventMetadata, consume_events_forever
 from app.tasks.email_tasks import send_email
 from smartcourse_shared.telemetry import get_tracer
 from smartcourse_shared.events import COURSE_COMPLETED, COURSE_PUBLISHED, ENROLLMENT_CREATED

@@ -722,33 +722,6 @@ services:
     networks:
       - smartcourse_net
 
-  # Celery worker — processes email tasks dispatched by notification-service.
-  notification-celery-worker:
-    build:
-      context: .
-      dockerfile: services/notification-service/Dockerfile
-    container_name: smartcourse-notification-celery-worker
-    command: >
-      celery -A app.workers.celery_app worker
-        --loglevel=info
-        --queues=notifications.email
-        --concurrency=2
-        --hostname=email-worker@%h
-    environment:
-      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
-      SMTP_HOST: fake-smtp
-      SMTP_PORT: "1025"
-      SMTP_FROM: noreply@smartcourse.local
-      # MongoDB not needed by the worker, but keeps import paths happy.
-      MONGODB_URL: mongodb://mongodb:27017
-      MONGODB_DATABASE: smartcourse_notifications
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-      fake-smtp:
-        condition: service_healthy
-    networks:
-      - smartcourse_net
 
 volumes:
   postgres_users_data:

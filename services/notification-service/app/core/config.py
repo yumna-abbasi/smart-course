@@ -10,10 +10,6 @@ class Settings:
     kafka_notification_group_id: str = os.getenv(
         "KAFKA_NOTIFICATION_GROUP_ID", "notification-service"
     )
-    # Celery / RabbitMQ
-    celery_broker_url: str = os.getenv(
-        "CELERY_BROKER_URL", "amqp://guest:guest@rabbitmq:5672//"
-    )
     # SMTP (fake-smtp in dev, real provider in prod)
     smtp_host: str = os.getenv("SMTP_HOST", "fake-smtp")
     smtp_port: int = int(os.getenv("SMTP_PORT", "1025"))

@@ -11,9 +11,11 @@ from app.models.notification import (
     new_template_doc,
     new_workflow_execution_doc,
 )
+import asyncio
+
 from app.clients.email_renderer import render_email
+from app.clients.email_sender import send_email
 from app.clients.kafka_consumer import KafkaEventMetadata, consume_events_forever
-from app.tasks.email_tasks import send_email
 from smartcourse_shared.telemetry import get_tracer
 from smartcourse_shared.events import COURSE_COMPLETED, COURSE_PUBLISHED, ENROLLMENT_CREATED
 
@@ -119,21 +121,38 @@ async def _handle_notification_event(event: dict, metadata: KafkaEventMetadata) 
 
             try:
                 to_address, subject, body = render_email(event_type, payload)
-                send_email.delay(
-                    to_address=to_address,
-                    subject=subject,
-                    body=body,
-                    notification_id=notification_doc["_id"],
-                )
+
+                async def _send_or_dead_letter(
+                    _to: str = to_address,
+                    _subj: str = subject,
+                    _body: str = body,
+                    _nid: str = str(notification_doc["_id"]),
+                ) -> None:
+                    try:
+                        await send_email(
+                            to_address=_to,
+                            subject=_subj,
+                            body=_body,
+                            notification_id=_nid,
+                        )
+                    except Exception as exc:
+                        logger.error(
+                            "Permanent email failure — recording dead letter  notification_id=%s  error=%s",
+                            _nid,
+                            exc,
+                        )
+                        await _record_dead_letter(event, metadata, exc)
+
+                asyncio.create_task(_send_or_dead_letter())
                 logger.info(
-                    "Email task queued  event=%s  to=%s  notification_id=%s",
+                    "Email send scheduled  event=%s  to=%s  notification_id=%s",
                     event_type,
                     to_address,
                     notification_doc["_id"],
                 )
             except Exception:
                 logger.exception(
-                    "Failed to queue email task for notification_id=%s",
+                    "Failed to schedule email for notification_id=%s",
                     notification_doc["_id"],
                 )
 

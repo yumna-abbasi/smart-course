@@ -8,8 +8,6 @@ from app.models.course import (
     CourseStatus,
     Lesson,
     Module,
-    PublishingJob,
-    PublishingJobStatus,
 )
 
 __all__ = [
@@ -22,6 +20,4 @@ __all__ = [
     "CourseStatus",
     "Lesson",
     "Module",
-    "PublishingJob",
-    "PublishingJobStatus",
 ]

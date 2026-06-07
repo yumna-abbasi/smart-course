@@ -30,13 +30,6 @@ class CourseStatus(str, enum.Enum):
     failed = "failed"
 
 
-class PublishingJobStatus(str, enum.Enum):
-    queued = "queued"
-    running = "running"
-    succeeded = "succeeded"
-    failed = "failed"
-
-
 class ContentProcessingStatus(str, enum.Enum):
     pending = "pending"
     processing = "processing"
@@ -72,10 +65,6 @@ class Course(Base):
     )
 
     modules: Mapped[list["Module"]] = relationship(back_populates="course", cascade="all, delete-orphan")
-    publishing_jobs: Mapped[list["PublishingJob"]] = relationship(
-        back_populates="course",
-        cascade="all, delete-orphan",
-    )
     content_versions: Mapped[list["CourseContentVersion"]] = relationship(
         back_populates="course",
         cascade="all, delete-orphan",
@@ -179,29 +168,6 @@ class ContentChunk(Base):
     created_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False, server_default=func.now())
 
     asset: Mapped[Content] = relationship(back_populates="chunks")
-
-
-class PublishingJob(Base):
-    __tablename__ = "publishing_jobs"
-    __table_args__ = {"schema": _SCHEMA}
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    course_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey(f"{_SCHEMA}.courses.id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    temporal_workflow_id: Mapped[str] = mapped_column(String(255), nullable=False)
-    status: Mapped[PublishingJobStatus] = mapped_column(
-        Enum(PublishingJobStatus, name="publishing_job_status", schema=_SCHEMA),
-        nullable=False,
-        default=PublishingJobStatus.queued,
-    )
-    error_details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
-    started_at: Mapped[DateTime | None] = mapped_column(DateTime, nullable=True)
-    completed_at: Mapped[DateTime | None] = mapped_column(DateTime, nullable=True)
-
-    course: Mapped[Course] = relationship(back_populates="publishing_jobs")
 
 
 class CourseContentVersion(Base):

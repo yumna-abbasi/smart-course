@@ -13,11 +13,11 @@ async def get_course(course_id: str) -> dict:
         return response.json()
 
 
-async def validate_for_publishing(course_id: str, actor_user_id: str, workflow_id: str) -> dict:
+async def validate_for_publishing(course_id: str, actor_user_id: str) -> dict:
     async with httpx.AsyncClient() as client:
         response = await client.post(
             f"{settings.course_service_url}/internal/courses/{course_id}/validate-for-publishing",
-            json={"actor_user_id": actor_user_id, "workflow_id": workflow_id},
+            json={"actor_user_id": actor_user_id},
             timeout=15.0,
         )
         response.raise_for_status()
@@ -35,12 +35,12 @@ async def create_content_snapshot(course_id: str) -> dict:
 
 
 async def finalize_publication(
-    course_id: str, workflow_id: str, ok: bool, reason: str | None
+    course_id: str, ok: bool, reason: str | None
 ) -> dict:
     async with httpx.AsyncClient() as client:
         response = await client.patch(
             f"{settings.course_service_url}/internal/courses/{course_id}/finalize-publication",
-            json={"workflow_id": workflow_id, "ok": ok, "reason": reason},
+            json={"ok": ok, "reason": reason},
             timeout=10.0,
         )
         response.raise_for_status()

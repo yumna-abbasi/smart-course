@@ -6,7 +6,6 @@ from pydantic import BaseModel, ConfigDict
 from app.models.course import (
     ContentProcessingStatus,
     CourseStatus,
-    PublishingJobStatus,
 )
 
 
@@ -166,38 +165,6 @@ class ContentChunkUpdate(BaseModel):
     chunk_text: str | None = None
     embedding: list[float] | None = None
     chunk_metadata: dict | None = None
-
-
-class PublishingJobRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: UUID
-    course_id: UUID
-    temporal_workflow_id: str
-    status: PublishingJobStatus
-    error_details: dict | None
-    started_at: datetime | None
-    completed_at: datetime | None
-
-
-class PublishingJobCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    course_id: UUID
-    temporal_workflow_id: str
-    status: PublishingJobStatus = PublishingJobStatus.queued
-    error_details: dict | None = None
-    started_at: datetime | None = None
-    completed_at: datetime | None = None
-
-
-class PublishingJobUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    status: PublishingJobStatus | None = None
-    error_details: dict | None = None
-    started_at: datetime | None = None
-    completed_at: datetime | None = None
 
 
 class CoursePrerequisiteRead(BaseModel):

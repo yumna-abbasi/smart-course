@@ -18,9 +18,8 @@ logger = logging.getLogger(__name__)
 async def validate_course_for_publishing(
     course_id: str,
     actor_user_id: str,
-    workflow_id: str,
 ) -> dict:
-    return await validate_for_publishing(course_id, actor_user_id, workflow_id)
+    return await validate_for_publishing(course_id, actor_user_id)
 
 
 @activity.defn(name="prepare_course_content")
@@ -31,11 +30,10 @@ async def prepare_course_content(course_id: str) -> dict:
 @activity.defn(name="finalize_course_publication")
 async def finalize_course_publication(
     course_id: str,
-    workflow_id: str,
     ok: bool,
     reason: str | None = None,
 ) -> None:
-    result = await finalize_publication(course_id, workflow_id, ok, reason)
+    result = await finalize_publication(course_id, ok, reason)
     if not ok or not result.get("instructor_id"):
         return
     instructor_email = await get_user_email(result["instructor_id"])

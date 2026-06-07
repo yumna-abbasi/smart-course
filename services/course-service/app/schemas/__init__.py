@@ -16,9 +16,6 @@ from app.schemas.course import (
     ModuleCreate,
     ModuleRead,
     ModuleUpdate,
-    PublishingJobCreate,
-    PublishingJobRead,
-    PublishingJobUpdate,
 )
 
 __all__ = [
@@ -39,7 +36,4 @@ __all__ = [
     "ModuleCreate",
     "ModuleRead",
     "ModuleUpdate",
-    "PublishingJobCreate",
-    "PublishingJobRead",
-    "PublishingJobUpdate",
 ]

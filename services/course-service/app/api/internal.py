@@ -16,8 +16,6 @@ from app.models import (
     CourseStatus,
     Lesson,
     Module,
-    PublishingJob,
-    PublishingJobStatus,
 )
 
 router = APIRouter(prefix="/internal", tags=["internal"])
@@ -26,11 +24,9 @@ logger = logging.getLogger(__name__)
 
 class ValidateRequest(BaseModel):
     actor_user_id: str
-    workflow_id: str
 
 
 class FinalizeRequest(BaseModel):
-    workflow_id: str
     ok: bool
     reason: str | None = None
 
@@ -59,16 +55,6 @@ def validate_for_publishing(
 ) -> dict:
     parsed_actor_id = UUID(payload.actor_user_id)
     course = db.get(Course, course_id)
-    job = db.scalar(
-        select(PublishingJob).where(
-            PublishingJob.course_id == course_id,
-            PublishingJob.temporal_workflow_id == payload.workflow_id,
-        )
-    )
-    if job is not None and job.status == PublishingJobStatus.queued:
-        job.status = PublishingJobStatus.running
-        job.started_at = datetime.now(UTC).replace(tzinfo=None)
-        db.commit()
     if course is None:
         return {"ok": False, "reason": "Course not found"}
     if course.instructor_id != parsed_actor_id:
@@ -183,12 +169,6 @@ def finalize_publication(
     db: Session = Depends(get_db),
 ) -> dict:
     course = db.get(Course, course_id)
-    job = db.scalar(
-        select(PublishingJob).where(
-            PublishingJob.course_id == course_id,
-            PublishingJob.temporal_workflow_id == payload.workflow_id,
-        )
-    )
     now_utc = datetime.now(UTC).replace(tzinfo=None)
     instructor_id = None
     published_at = None
@@ -203,14 +183,6 @@ def finalize_publication(
             course.status = CourseStatus.failed
             course.published_at = None
             course.publish_failure_reason = payload.reason or "Publishing validation failed"
-    if job is not None:
-        if payload.ok:
-            job.status = PublishingJobStatus.succeeded
-            job.error_details = None
-        else:
-            job.status = PublishingJobStatus.failed
-            job.error_details = {"reason": payload.reason or "Publishing validation failed"}
-        job.completed_at = now_utc
     db.commit()
     return {
         "course_id": str(course_id),

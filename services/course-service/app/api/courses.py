@@ -4,7 +4,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser, UserRole, require_instructor_or_admin
@@ -16,7 +15,7 @@ from app.core.cache import (
     course_detail_key,
 )
 from app.core.database import get_db
-from app.models import Course, CourseStatus, PublishingJob, PublishingJobStatus
+from app.models import Course, CourseStatus
 from app.schemas import CourseCreate, CourseRead, CourseUpdate
 from app.clients.temporal import start_course_publishing_workflow
 
@@ -125,20 +124,7 @@ async def publish_course(
     course.status = CourseStatus.publishing
     course.published_at = None
     course.publish_failure_reason = None
-    publishing_job = PublishingJob(
-        course_id=course.id,
-        temporal_workflow_id=workflow_id,
-        status=PublishingJobStatus.queued,
-    )
-    db.add(publishing_job)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="A publish workflow is already in progress for this course",
-        )
+    db.commit()
     # Course status changed to publishing — invalidate so readers see fresh state.
     _invalidate_course(str(course_id))
     try:
@@ -150,8 +136,6 @@ async def publish_course(
     except Exception as exc:
         course.status = CourseStatus.failed
         course.publish_failure_reason = f"Failed to start publish workflow: {exc}"
-        publishing_job.status = PublishingJobStatus.failed
-        publishing_job.error_details = {"reason": str(exc)}
         db.commit()
         _invalidate_course(str(course_id))
         raise HTTPException(

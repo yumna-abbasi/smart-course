@@ -25,14 +25,14 @@ class CoursePublishingWorkflow:
     ) -> dict:
         validation_result = await workflow.execute_activity(
             validate_course_for_publishing,
-            args=[course_id, actor_user_id, workflow_id],
+            args=[course_id, actor_user_id],
             start_to_close_timeout=timedelta(minutes=2),
         )
         if not validation_result.get("ok", False):
             reason = validation_result.get("reason") or "Publishing validation failed"
             await workflow.execute_activity(
                 finalize_course_publication,
-                args=[course_id, workflow_id, False, reason],
+                args=[course_id, False, reason],
                 start_to_close_timeout=timedelta(minutes=2),
             )
             return {"ok": False, "reason": reason}
@@ -60,14 +60,14 @@ class CoursePublishingWorkflow:
         except Exception as exc:
             await workflow.execute_activity(
                 finalize_course_publication,
-                args=[course_id, workflow_id, False, f"prepare_course_content failed: {exc}"],
+                args=[course_id, False, f"prepare_course_content failed: {exc}"],
                 start_to_close_timeout=timedelta(minutes=2),
             )
             return {"ok": False, "reason": f"prepare_course_content failed: {exc}"}
 
         await workflow.execute_activity(
             finalize_course_publication,
-            args=[course_id, workflow_id, True, None],
+            args=[course_id, True, None],
             start_to_close_timeout=timedelta(minutes=2),
         )
         return {

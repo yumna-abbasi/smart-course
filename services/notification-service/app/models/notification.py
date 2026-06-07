@@ -61,23 +61,3 @@ def new_dead_letter_doc(
         "requeued": False,
         "created_at": datetime.now(UTC).isoformat(),
     }
-
-
-def new_workflow_execution_doc(
-    workflow_type: str,
-    entity_id: str,
-    input_payload: dict | None,
-    result_payload: dict | None,
-) -> dict:
-    return {
-        "_id": str(uuid.uuid4()),
-        "temporal_workflow_id": None,
-        "temporal_run_id": None,
-        "workflow_type": workflow_type,
-        "entity_id": entity_id,
-        "status": "succeeded",
-        "timed_out": False,
-        "input_payload": input_payload,
-        "result_payload": result_payload,
-        "created_at": datetime.now(UTC).isoformat(),
-    }

@@ -22,4 +22,3 @@ async def init_db() -> None:
     await db.notifications.create_index("recipient_user_id")
     await db.notifications.create_index("trigger_event")
     await db.dead_letters.create_index("source_queue")
-    await db.workflow_executions.create_index("entity_id")

@@ -9,7 +9,6 @@ from app.models.notification import (
     new_dead_letter_doc,
     new_notification_doc,
     new_template_doc,
-    new_workflow_execution_doc,
 )
 import asyncio
 
@@ -109,15 +108,6 @@ async def _handle_notification_event(event: dict, metadata: KafkaEventMetadata) 
                 context_data=payload,
             )
             await db.notifications.insert_one(notification_doc)
-
-            await db.workflow_executions.insert_one(
-                new_workflow_execution_doc(
-                    workflow_type="notification.dispatch",
-                    entity_id=notification_doc["_id"],
-                    input_payload=payload,
-                    result_payload={"notification_id": notification_doc["_id"]},
-                )
-            )
 
             try:
                 to_address, subject, body = render_email(event_type, payload)

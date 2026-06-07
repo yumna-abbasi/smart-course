@@ -9,6 +9,7 @@ from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor  # n
 from prometheus_fastapi_instrumentator import Instrumentator  # noqa: E402
 
 from app.api.courses import router as courses_router  # noqa: E402
+from app.api.internal import router as internal_router  # noqa: E402
 from app.api.lessons import router as lessons_router  # noqa: E402
 from app.api.modules import router as modules_router  # noqa: E402
 from app.core.cache import connect_redis, disconnect_redis  # noqa: E402
@@ -18,6 +19,7 @@ app = FastAPI(title="SmartCourse — Course Service", version="1.0.0")
 app.include_router(courses_router)
 app.include_router(modules_router)
 app.include_router(lessons_router)
+app.include_router(internal_router)
 
 FastAPIInstrumentor.instrument_app(app)
 SQLAlchemyInstrumentor().instrument(engine=engine)

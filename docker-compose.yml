@@ -7,7 +7,7 @@
 #
 # PostgreSQL instances (host ports for local access):
 #   postgres-users       → 5433   (user-service)
-#   postgres-courses     → 5434   (course-service, orchestration-service)
+#   postgres-courses     → 5434   (course-service)
 #   postgres-enrollments → 5435   (enrollment-service)
 #   postgres-progress    → 5436   (progress-service)
 #   postgres-analytics   → 5437   (analytics-service)
@@ -455,7 +455,6 @@ services:
       dockerfile: services/orchestration-service/Dockerfile
     container_name: smartcourse-orchestration-service
     environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-courses:5432/courses_db
       TEMPORAL_SERVER_URL: temporal:7233
       TEMPORAL_TASK_QUEUE: course-publishing
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -468,14 +467,14 @@ services:
       S3_SECRET_ACCESS_KEY: minioadmin
       S3_REGION: us-east-1
       USER_SERVICE_URL: http://user-service:8001
+      COURSE_SERVICE_URL: http://course-service:8002
+      PROGRESS_SERVICE_URL: http://progress-service:8004
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
       OTEL_SERVICE_NAME: orchestration-service
       METRICS_PORT: "9093"
     ports:
       - "9093:9093"  # Prometheus metrics
     depends_on:
-      postgres-courses:
-        condition: service_healthy
       course-service:
         condition: service_healthy
       temporal:
@@ -657,12 +656,12 @@ services:
         --concurrency=2
         --hostname=content-worker@%h
     environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-courses:5432/courses_db
       CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
       CELERY_RESULT_BACKEND: rpc://
       S3_LESSON_BUCKET: lesson-content
+      COURSE_SERVICE_URL: http://course-service:8002
     depends_on:
-      postgres-courses:
+      course-service:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -684,11 +683,13 @@ services:
         --concurrency=2
         --hostname=s3-worker@%h
     environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-courses:5432/courses_db
       CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
       CELERY_RESULT_BACKEND: rpc://
       S3_LESSON_BUCKET: lesson-content
+      COURSE_SERVICE_URL: http://course-service:8002
     depends_on:
+      course-service:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
       minio:
@@ -709,10 +710,10 @@ services:
         --concurrency=2
         --hostname=cert-worker@%h
     environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-courses:5432/courses_db
       CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
       CELERY_RESULT_BACKEND: rpc://
       S3_LESSON_BUCKET: lesson-content
+      PROGRESS_SERVICE_URL: http://progress-service:8004
     depends_on:
       rabbitmq:
         condition: service_healthy

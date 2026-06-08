@@ -68,6 +68,7 @@ class Certificate(Base):
     course_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     certificate_number: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     s3_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    s3_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     issued_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False, server_default=func.now())
 
     learner_progress: Mapped[LearnerProgress] = relationship(back_populates="certificates")

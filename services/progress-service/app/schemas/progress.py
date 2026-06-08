@@ -34,3 +34,4 @@ class CertificateCreate(BaseModel):
     course_id: UUID
     certificate_number: str
     s3_key: str
+    s3_url: str | None = None

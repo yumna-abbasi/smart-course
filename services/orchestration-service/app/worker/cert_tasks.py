@@ -21,7 +21,7 @@ def _s3_client():
     )
 
 
-def _save_certificate_record(enrollment_id: str, user_id: str, course_id: str, certificate_number: str, s3_key: str) -> None:
+def _save_certificate_record(enrollment_id: str, user_id: str, course_id: str, certificate_number: str, s3_key: str, s3_url: str | None = None) -> None:
     response = httpx.post(
         f"{settings.progress_service_url}/internal/certificates",
         json={
@@ -30,6 +30,7 @@ def _save_certificate_record(enrollment_id: str, user_id: str, course_id: str, c
             "course_id": course_id,
             "certificate_number": certificate_number,
             "s3_key": s3_key,
+            "s3_url": s3_url,
         },
         timeout=10.0,
     )
@@ -61,12 +62,18 @@ def generate_certificate(self, enrollment_id: str, user_id: str, course_id: str)
             ContentType="text/plain",
         )
         logger.info("Certificate uploaded to s3://%s/%s", settings.s3_lesson_bucket, cert_key)
-        _save_certificate_record(enrollment_id, user_id, course_id, certificate_number, cert_key)
+        s3_url = s3.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": settings.s3_lesson_bucket, "Key": cert_key},
+            ExpiresIn=315360000,  # ~10 years
+        )
+        _save_certificate_record(enrollment_id, user_id, course_id, certificate_number, cert_key, s3_url)
         logger.info("Certificate record saved for enrollment_id=%s certificate_number=%s", enrollment_id, certificate_number)
         return {
             "certificate_id": certificate_number,
             "certificate_number": certificate_number,
             "s3_key": cert_key,
+            "s3_url": s3_url,
         }
     except Exception as exc:
         raise self.retry(exc=exc)

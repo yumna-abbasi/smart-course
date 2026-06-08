@@ -168,7 +168,7 @@ def create_certificate(payload: CertificateCreate, db: Session = Depends(get_db)
         select(Certificate).where(Certificate.certificate_number == payload.certificate_number)
     )
     if existing is not None:
-        return {"certificate_number": existing.certificate_number, "s3_key": existing.s3_key}
+        return {"certificate_number": existing.certificate_number, "s3_key": existing.s3_key, "s3_url": existing.s3_url}
 
     cert = Certificate(
         enrollment_id=payload.enrollment_id,
@@ -176,7 +176,8 @@ def create_certificate(payload: CertificateCreate, db: Session = Depends(get_db)
         course_id=payload.course_id,
         certificate_number=payload.certificate_number,
         s3_key=payload.s3_key,
+        s3_url=payload.s3_url,
     )
     db.add(cert)
     db.commit()
-    return {"certificate_number": cert.certificate_number, "s3_key": cert.s3_key}
+    return {"certificate_number": cert.certificate_number, "s3_key": cert.s3_key, "s3_url": cert.s3_url}

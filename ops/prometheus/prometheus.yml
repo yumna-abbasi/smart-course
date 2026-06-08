@@ -34,6 +34,11 @@ scrape_configs:
       - targets: ['analytics-service:8005']
     metrics_path: /metrics
 
+  - job_name: auth-service
+    static_configs:
+      - targets: ['auth-service:8006']
+    metrics_path: /metrics
+
   # ── Worker services (prometheus_client.start_http_server on dedicated ports) ──
 
   - job_name: notification-service

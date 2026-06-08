@@ -31,7 +31,7 @@
         "options": [],
         "query": { "query": "label_values(up, job)", "refId": "StandardVariableQuery" },
         "refresh": 1,
-        "regex": "(user|course|enrollment|progress|analytics|notification|orchestration)-service",
+        "regex": "(?:auth|user|course|enrollment|progress|analytics|notification|orchestration)-service",
         "sort": 1,
         "type": "query",
         "label": "Service"
@@ -143,7 +143,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum by (job) (rate(http_requests_total{job=~\"$service\", status_code=~\"5..\"}[5m]))",
+          "expr": "sum by (job) (rate(http_requests_total{job=~\"$service\", status=~\"5xx\"}[5m]))",
           "legendFormat": "{{job}} 5xx",
           "refId": "A"
         }

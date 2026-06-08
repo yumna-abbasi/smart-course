@@ -15,8 +15,7 @@
 
 - Consumes `CourseCompleted` from Kafka
 - Makes an internal HTTP call to User Service to fetch the student's email address
-- Dispatches a Celery task via RabbitMQ to the Notification Worker
-- Celery Notification Worker sends course completion email to the student
+- Sends course completion email to the student
 
 ### Analytics Service
 

@@ -17,7 +17,6 @@
 
 ## Temporal worker activities
 
-- Adds a `publishing_job` in `courses_db`
 - Validates course has modules, lessons, and content files
 - Validates the instructor ID exists and is valid
 - Reads `courses_db` directly (no HTTP) to build a full course snapshot — course, modules, lessons, and file keys

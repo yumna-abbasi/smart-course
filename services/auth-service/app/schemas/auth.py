@@ -27,6 +27,25 @@ class UserCreate(BaseModel):
     full_name: str
 
 
+class AdminUserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str
+    password: str = Field(min_length=8)
+    full_name: str
+    role: UserRole
+
+
+class AdminUserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str | None = None
+    password: str | None = Field(default=None, min_length=8)
+    full_name: str | None = None
+    role: UserRole | None = None
+    is_active: bool | None = None
+
+
 class LoginRequest(BaseModel):
     email: str
     password: str = Field(min_length=8)

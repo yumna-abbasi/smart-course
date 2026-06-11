@@ -1,6 +1,7 @@
 import logging
 
 from temporalio import activity
+from temporalio.exceptions import ApplicationError
 
 from app.clients.course_client import (
     create_content_snapshot,
@@ -19,7 +20,12 @@ async def validate_course_for_publishing(
     course_id: str,
     actor_user_id: str,
 ) -> dict:
-    return await validate_for_publishing(course_id, actor_user_id)
+    result = await validate_for_publishing(course_id, actor_user_id)
+    if not result.get("ok", False):
+        # Business-rule validation failure — retrying will not change the outcome.
+        reason = result.get("reason") or "Publishing validation failed"
+        raise ApplicationError(reason, type="CourseValidationError", non_retryable=True)
+    return result
 
 
 @activity.defn(name="prepare_course_content")

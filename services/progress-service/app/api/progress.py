@@ -1,9 +1,8 @@
 import logging
-import uuid
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,7 +13,7 @@ from app.core.cache import cache_delete, cache_get, cache_set, progress_key
 from app.core.database import get_db
 from app.models import Certificate, EnrollmentStatus, LearnerProgress
 from app.schemas import CertificateCreate, ProgressRead, ProgressUpdate
-from app.clients.temporal import start_course_completion_workflow
+from app.clients.temporal import monitor_and_retry_certificate
 from smartcourse_shared.events import COURSE_COMPLETED, PROGRESS_UPDATED
 
 router = APIRouter(tags=["progress"])
@@ -82,6 +81,7 @@ def get_progress_by_student_course(
 async def update_progress(
     progress_id: UUID,
     payload: ProgressUpdate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ) -> ProgressRead:
@@ -147,12 +147,11 @@ async def update_progress(
                 key=str(progress.enrollment_id),
                 payload=completion_payload,
             )
-            completion_workflow_id = f"course-completion-{progress.enrollment_id}-{uuid.uuid4()}"
-            await start_course_completion_workflow(
-                enrollment_id=progress.enrollment_id,
-                user_id=progress.user_id,
-                course_id=progress.course_id,
-                workflow_id=completion_workflow_id,
+            background_tasks.add_task(
+                monitor_and_retry_certificate,
+                enrollment_id=str(progress.enrollment_id),
+                user_id=str(progress.user_id),
+                course_id=str(progress.course_id),
             )
 
     except Exception:

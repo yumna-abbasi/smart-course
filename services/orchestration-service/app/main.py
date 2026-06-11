@@ -23,7 +23,6 @@ async def run_worker() -> None:
 
         from app.activities.background_jobs import (
             get_course_instructor_id,
-            trigger_generate_certificate_task,
             trigger_process_course_content_task,
             trigger_upload_asset_to_s3_task,
         )
@@ -32,7 +31,6 @@ async def run_worker() -> None:
             prepare_course_content,
             validate_course_for_publishing,
         )
-        from app.workflows.course_completion import CourseCompletionWorkflow
         from app.workflows.course_publishing import CoursePublishingWorkflow
     except Exception:
         logger.exception("Failed to import Temporal SDK or workflow/activity modules")
@@ -48,14 +46,13 @@ async def run_worker() -> None:
             worker = Worker(
                 client,
                 task_queue=settings.temporal_task_queue,
-                workflows=[CoursePublishingWorkflow, CourseCompletionWorkflow],
+                workflows=[CoursePublishingWorkflow],
                 activities=[
                     validate_course_for_publishing,
                     prepare_course_content,
                     finalize_course_publication,
                     trigger_process_course_content_task,
                     trigger_upload_asset_to_s3_task,
-                    trigger_generate_certificate_task,
                     get_course_instructor_id,
                 ],
             )

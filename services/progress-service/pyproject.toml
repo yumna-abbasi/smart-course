@@ -10,7 +10,7 @@ dependencies = [
   "psycopg2-binary>=2.9.12",
   "httpx",
   "aiokafka",
-  "temporalio",
+  "celery",
   "smartcourse-shared",
   "redis>=5.0.0",
   # Observability

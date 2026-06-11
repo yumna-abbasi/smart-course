@@ -1,3 +1,3 @@
-from app.models.user import User, UserRole
+from app.models.user import AdminProfile, BaseProfile, InstructorProfile, StudentProfile
 
-__all__ = ["User", "UserRole"]
+__all__ = ["AdminProfile", "BaseProfile", "InstructorProfile", "StudentProfile"]

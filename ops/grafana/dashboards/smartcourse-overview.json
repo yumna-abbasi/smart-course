@@ -31,7 +31,7 @@
         "options": [],
         "query": { "query": "label_values(up, job)", "refId": "StandardVariableQuery" },
         "refresh": 1,
-        "regex": "(?:auth|user|course|enrollment|progress|analytics|notification|orchestration)-service",
+        "regex": "(?:api-gateway|auth|user|course|enrollment|progress|analytics|notification|orchestration)-service|api-gateway",
         "sort": 1,
         "type": "query",
         "label": "Service"

@@ -1,26 +1,30 @@
-import os
-
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+from app.core.config import settings
 
 
 class Base(DeclarativeBase):
     pass
 
 
-_database_url = os.getenv(
-    "DATABASE_URL",
-    "postgresql://smartcourse:smartcourse@postgres:5432/smartcourse",
-)
-
-engine = create_engine(_database_url, future=True)
+engine = create_engine(settings.database_url, future=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def init_db() -> None:
     with engine.begin() as conn:
         conn.execute(text("CREATE SCHEMA IF NOT EXISTS users"))
-    import app.models  # noqa: F401 — registers all user table metadata
+        # Remove legacy monolithic users table if it exists
+        conn.execute(text("DROP TABLE IF EXISTS users.users CASCADE"))
+        conn.execute(text("DROP TYPE IF EXISTS users.user_role"))
+        # Drop role-split tables so schema changes are applied on restart (dev only)
+        conn.execute(text(
+            "DROP TABLE IF EXISTS "
+            "users.student_profiles, users.instructor_profiles, "
+            "users.admin_profiles, users.base_profiles CASCADE"
+        ))
+    import app.models  # noqa: F401
     Base.metadata.create_all(bind=engine)
 
 

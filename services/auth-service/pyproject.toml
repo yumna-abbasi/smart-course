@@ -9,6 +9,7 @@ dependencies = [
   "sqlalchemy>=2.0.49",
   "psycopg2-binary>=2.9.12",
   "smartcourse-shared",
+  "httpx>=0.27.0",
   # Observability
   "opentelemetry-instrumentation-fastapi>=0.45b0",
   "opentelemetry-instrumentation-sqlalchemy>=0.45b0",
@@ -20,4 +21,4 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["app"]
+packages = ["app", "app.core", "app.models", "app.schemas", "app.api", "app.clients"]

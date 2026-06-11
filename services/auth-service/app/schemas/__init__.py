@@ -2,16 +2,16 @@ from app.schemas.auth import (
     AccessTokenRead,
     AdminUserCreate,
     AdminUserUpdate,
+    IdentityRead,
     LoginRequest,
     UserCreate,
-    UserRead,
 )
 
 __all__ = [
     "AccessTokenRead",
     "AdminUserCreate",
     "AdminUserUpdate",
+    "IdentityRead",
     "LoginRequest",
     "UserCreate",
-    "UserRead",
 ]

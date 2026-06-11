@@ -14,7 +14,7 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 def init_db() -> None:
     with engine.begin() as conn:
-        conn.execute(text("CREATE SCHEMA IF NOT EXISTS users"))
+        conn.execute(text("CREATE SCHEMA IF NOT EXISTS auth"))
     import app.models  # noqa: F401
     Base.metadata.create_all(bind=engine)
 

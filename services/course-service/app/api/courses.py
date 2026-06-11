@@ -117,7 +117,12 @@ async def publish_course(
             status_code=status.HTTP_409_CONFLICT,
             detail="Archived courses cannot be published",
         )
-    if course.status in (CourseStatus.publishing, CourseStatus.published):
+    if course.status == CourseStatus.publishing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Course is already being published. Wait for the current publish to complete or fail before retrying.",
+        )
+    if course.status == CourseStatus.published:
         return course
 
     workflow_id = f"course-publishing-{course.id}-{uuid.uuid4()}"

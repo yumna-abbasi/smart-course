@@ -1,18 +1,3 @@
-"""
-Pure JWT verification for SmartCourse microservices.
-
-This module has zero external dependencies — only the Python standard library.
-It never touches a database or reads from settings; the caller passes the secret
-explicitly so each service can source it from its own environment.
-
-Usage in any service:
-    from smartcourse_shared.auth import verify_token
-
-    payload = verify_token(token_string, settings.jwt_secret_key)
-    user_id = payload["sub"]
-    role    = payload["role"]
-"""
-
 import base64
 from datetime import datetime, timezone
 import hashlib
@@ -33,14 +18,10 @@ def _b64url_decode(raw: str) -> bytes:
 
 
 def verify_token(token: str, secret: str) -> dict[str, Any]:
-    """
-    Verify a JWT's HMAC-SHA256 signature and expiry claim.
+    """Verify a JWT's HMAC-SHA256 signature and expiry claim.
 
     Returns the decoded payload dict on success.
     Raises ValueError with a descriptive message on any failure.
-
-    No database lookup is performed — callers must decide whether to hydrate
-    a user object from the returned claims.
     """
     try:
         encoded_header, encoded_payload, encoded_signature = token.split(".", 2)

@@ -43,9 +43,11 @@ class CoursePublishingWorkflow:
         actor_user_id: str,
         workflow_id: str,
     ) -> dict:
-        # ── Step 1: Validate ──────────────────────────────────────────────────
-        # ApplicationError(type="CourseValidationError") from the activity is
-        # non-retryable and surfaces here as ActivityError.cause.
+        # ── Steps 1–5: Validate → Prepare → Process → Upload → Finalize ─────────
+        # ApplicationError(type="CourseValidationError") is non-retryable and
+        # surfaces as ActivityError.cause. Any failure calls finalize(ok=False)
+        # to roll back partial state in the course-service.
+        in_validation = True
         try:
             await workflow.execute_activity(
                 validate_course_for_publishing,
@@ -53,20 +55,8 @@ class CoursePublishingWorkflow:
                 start_to_close_timeout=timedelta(minutes=2),
                 retry_policy=_VALIDATION_RETRY,
             )
-        except ActivityError as exc:
-            reason = str(exc.cause) if exc.cause else "Validation failed"
-            await workflow.execute_activity(
-                finalize_course_publication,
-                args=[course_id, False, reason],
-                start_to_close_timeout=timedelta(minutes=2),
-                retry_policy=_STD_RETRY,
-            )
-            return {"ok": False, "reason": reason}
+            in_validation = False
 
-        # ── Steps 2–5: Prepare → Process → Upload → Finalize ─────────────────
-        # Any failure triggers compensation: finalize_course_publication(ok=False)
-        # undoes the partial publication state in the course-service.
-        try:
             preparation_result = await workflow.execute_activity(
                 prepare_course_content,
                 args=[course_id],
@@ -106,9 +96,10 @@ class CoursePublishingWorkflow:
             }
 
         except Exception as exc:
-            reason = f"Publishing pipeline failed: {exc}"
-            # Compensation: mark the publication as failed so the course-service
-            # rolls back any partial state (snapshot, status transitions).
+            if in_validation:
+                reason = str(exc.cause) if isinstance(exc, ActivityError) and exc.cause else "Validation failed"
+            else:
+                reason = f"Publishing pipeline failed: {exc}"
             await workflow.execute_activity(
                 finalize_course_publication,
                 args=[course_id, False, reason],

@@ -1,30 +1,17 @@
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import HTTPException, Request, status
 
-from smartcourse_shared.auth import verify_token
-from app.core.config import settings
-
-bearer_scheme = HTTPBearer(auto_error=False)
-
-_credentials_error = HTTPException(
+_missing_error = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,
     detail="Could not validate credentials",
     headers={"WWW-Authenticate": "Bearer"},
 )
 
 
-def require_admin(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-) -> dict:
-    if credentials is None:
-        raise _credentials_error
-    try:
-        payload = verify_token(credentials.credentials, settings.jwt_secret_key)
-    except Exception:
-        raise _credentials_error
-    if payload.get("role") != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin access required",
-        )
-    return payload
+def require_admin(request: Request) -> dict:
+    user_id = request.headers.get("X-User-Id")
+    role = request.headers.get("X-User-Role")
+    if not user_id or not role:
+        raise _missing_error
+    if role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+    return {"sub": user_id, "role": role}

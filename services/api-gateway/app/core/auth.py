@@ -1,6 +1,6 @@
 from fastapi import HTTPException, Request, status
 
-from smartcourse_shared.auth import verify_token
+from app.core.token import verify_token
 from app.core.config import settings
 from app.core.routes import PUBLIC_ROUTES
 

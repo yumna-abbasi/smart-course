@@ -2,15 +2,9 @@ import enum
 from dataclasses import dataclass
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Depends, HTTPException, Request, status
 
-from smartcourse_shared.auth import verify_token
-from app.core.config import settings
-
-bearer_scheme = HTTPBearer(auto_error=False)
-
-_credentials_error = HTTPException(
+_missing_error = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,
     detail="Could not validate credentials",
     headers={"WWW-Authenticate": "Bearer"},
@@ -29,16 +23,15 @@ class CurrentUser:
     role: UserRole
 
 
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-) -> CurrentUser:
-    if credentials is None:
-        raise _credentials_error
+def get_current_user(request: Request) -> CurrentUser:
+    user_id = request.headers.get("X-User-Id")
+    role = request.headers.get("X-User-Role")
+    if not user_id or not role:
+        raise _missing_error
     try:
-        payload = verify_token(credentials.credentials, settings.jwt_secret_key)
-        return CurrentUser(id=UUID(payload["sub"]), role=UserRole(payload["role"]))
+        return CurrentUser(id=UUID(user_id), role=UserRole(role))
     except (ValueError, KeyError):
-        raise _credentials_error
+        raise _missing_error
 
 
 def require_instructor_or_admin(

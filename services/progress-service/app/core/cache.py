@@ -14,7 +14,7 @@ PROGRESS_TTL = 300  # 5 minutes
 
 
 def progress_key(student_id: str, course_id: str) -> str:
-    return f"progress:{student_id}:{course_id}"
+    return f"progress-service:progress:{student_id}:{course_id}"
 
 
 def connect_redis() -> None:

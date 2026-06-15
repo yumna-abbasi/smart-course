@@ -12,19 +12,19 @@ _client: redis.Redis | None = None
 
 ANALYTICS_TTL = 600  # 10 minutes
 
-ANALYTICS_TOTAL_STUDENTS = "analytics:total_students"
-ANALYTICS_TOTAL_INSTRUCTORS = "analytics:total_instructors"
-ANALYTICS_TOTAL_COURSES_PUBLISHED = "analytics:total_courses_published"
-ANALYTICS_COMPLETION_RATE = "analytics:completion_rate"
-ANALYTICS_KEY_PREFIX = "analytics:"
+ANALYTICS_TOTAL_STUDENTS = "analytics-service:metric:total_students"
+ANALYTICS_TOTAL_INSTRUCTORS = "analytics-service:metric:total_instructors"
+ANALYTICS_TOTAL_COURSES_PUBLISHED = "analytics-service:metric:total_courses_published"
+ANALYTICS_COMPLETION_RATE = "analytics-service:metric:completion_rate"
+ANALYTICS_KEY_PREFIX = "analytics-service:"
 
 
 def analytics_enrollments_over_time_key(start_date: str | None, end_date: str | None) -> str:
-    return f"analytics:enrollments_over_time:{start_date or 'none'}:{end_date or 'none'}"
+    return f"analytics-service:metric:enrollments_over_time:{start_date or 'none'}:{end_date or 'none'}"
 
 
 def analytics_popular_courses_key(limit: int) -> str:
-    return f"analytics:popular_courses:{limit}"
+    return f"analytics-service:metric:popular_courses:{limit}"
 
 
 def connect_redis() -> None:

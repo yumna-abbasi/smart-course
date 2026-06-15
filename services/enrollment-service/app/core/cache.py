@@ -14,11 +14,11 @@ ENROLLMENT_TTL = 300  # 5 minutes
 
 
 def enrollment_key(enrollment_id: str) -> str:
-    return f"enrollment:{enrollment_id}"
+    return f"enrollment-service:enrollment:{enrollment_id}"
 
 
 def enrollment_student_course_key(student_id: str, course_id: str) -> str:
-    return f"enrollment:student:{student_id}:course:{course_id}"
+    return f"enrollment-service:enrollment:{student_id}:{course_id}"
 
 
 def connect_redis() -> None:

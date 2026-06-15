@@ -10,12 +10,12 @@ logger = logging.getLogger(__name__)
 
 _client: redis.Redis | None = None
 
-COURSE_LIST_KEY = "course:list"
+COURSE_LIST_KEY = "course-service:course:list"
 COURSE_TTL = 300  # 5 minutes
 
 
 def course_detail_key(course_id: str) -> str:
-    return f"course:{course_id}"
+    return f"course-service:course:{course_id}"
 
 
 def connect_redis() -> None:

@@ -12,6 +12,7 @@ from app.api.courses import router as courses_router  # noqa: E402
 from app.api.internal import router as internal_router  # noqa: E402
 from app.api.lessons import router as lessons_router  # noqa: E402
 from app.api.modules import router as modules_router  # noqa: E402
+from app.clients.temporal import get_client as get_temporal_client  # noqa: E402
 from app.core.cache import connect_redis, disconnect_redis  # noqa: E402
 from app.core.database import engine, init_db  # noqa: E402
 
@@ -27,9 +28,10 @@ Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
 
 @app.on_event("startup")
-def on_startup() -> None:
+async def on_startup() -> None:
     init_db()
     connect_redis()
+    await get_temporal_client()
 
 
 @app.on_event("shutdown")

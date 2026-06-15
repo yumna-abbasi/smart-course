@@ -1,57 +1,21 @@
-import uuid
 from typing import List
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from app.core.auth import CurrentUser, UserRole, require_instructor_or_admin
-from app.core.cache import (
-    COURSE_LIST_KEY,
-    cache_delete,
-    cache_get,
-    cache_set,
-    course_detail_key,
-)
+from app.core.auth import CurrentUser, require_instructor_or_admin
 from app.core.database import get_db
-from app.models import Course, CourseStatus
+from app.models import Course
 from app.schemas import CourseCreate, CourseRead, CourseUpdate
-from app.clients.temporal import start_course_publishing_workflow
+from app.service import course as course_service
 
 router = APIRouter(prefix="/courses", tags=["courses"])
 
 
-def _get_course_or_404(db: Session, course_id: UUID) -> Course:
-    course = db.scalar(select(Course).where(Course.id == course_id))
-    if course is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
-    return course
-
-
-def _ensure_can_write_course(current_user: CurrentUser, course: Course) -> None:
-    if current_user.role == UserRole.admin:
-        return
-    if course.instructor_id == current_user.id:
-        return
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="You can only modify your own courses",
-    )
-
-
-def _invalidate_course(course_id: str) -> None:
-    cache_delete(COURSE_LIST_KEY, course_detail_key(course_id))
-
-
 @router.get("", response_model=List[CourseRead])
 def get_courses(db: Session = Depends(get_db)) -> List[Course]:
-    cached = cache_get(COURSE_LIST_KEY)
-    if cached is not None:
-        return [CourseRead(**item) for item in cached]
-    courses = list(db.scalars(select(Course).order_by(Course.created_at.desc())).all())
-    cache_set(COURSE_LIST_KEY, [CourseRead.model_validate(c).model_dump(mode="json") for c in courses])
-    return courses
+    return course_service.get_all(db)
 
 
 @router.post("", response_model=CourseRead, status_code=status.HTTP_201_CREATED)
@@ -60,30 +24,12 @@ def create_course(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_instructor_or_admin),
 ) -> Course:
-    # Instructors can only create courses for themselves; admins may set any instructor_id.
-    if current_user.role == UserRole.instructor and payload.instructor_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Instructors can only create courses for themselves",
-        )
-    course = Course(**payload.model_dump())
-    db.add(course)
-    db.commit()
-    db.refresh(course)
-    # New course changes the list ordering — bust the list cache.
-    cache_delete(COURSE_LIST_KEY)
-    return course
+    return course_service.create(db, payload, current_user)
 
 
 @router.get("/{course_id}", response_model=CourseRead)
 def get_course_by_id(course_id: UUID, db: Session = Depends(get_db)) -> Course:
-    key = course_detail_key(str(course_id))
-    cached = cache_get(key)
-    if cached is not None:
-        return CourseRead(**cached)
-    course = _get_course_or_404(db, course_id)
-    cache_set(key, CourseRead.model_validate(course).model_dump(mode="json"))
-    return course
+    return course_service.get_by_id(db, course_id)
 
 
 @router.put("/{course_id}", response_model=CourseRead)
@@ -93,14 +39,7 @@ def update_course(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_instructor_or_admin),
 ) -> Course:
-    course = _get_course_or_404(db, course_id)
-    _ensure_can_write_course(current_user, course)
-    for field, value in payload.model_dump(exclude_unset=True).items():
-        setattr(course, field, value)
-    db.commit()
-    db.refresh(course)
-    _invalidate_course(str(course_id))
-    return course
+    return course_service.update(db, course_id, payload, current_user)
 
 
 @router.post("/{course_id}/publish", response_model=CourseRead)
@@ -109,46 +48,7 @@ async def publish_course(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_instructor_or_admin),
 ) -> Course:
-    course = _get_course_or_404(db, course_id)
-    _ensure_can_write_course(current_user, course)
-
-    if course.status == CourseStatus.archived:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Archived courses cannot be published",
-        )
-    if course.status == CourseStatus.publishing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Course is already being published. Wait for the current publish to complete or fail before retrying.",
-        )
-    if course.status == CourseStatus.published:
-        return course
-
-    workflow_id = f"course-publishing-{course.id}-{uuid.uuid4()}"
-    course.status = CourseStatus.publishing
-    course.published_at = None
-    course.publish_failure_reason = None
-    db.commit()
-    # Course status changed to publishing — invalidate so readers see fresh state.
-    _invalidate_course(str(course_id))
-    try:
-        await start_course_publishing_workflow(
-            course_id=course.id,
-            instructor_id=current_user.id,
-            workflow_id=workflow_id,
-        )
-    except Exception as exc:
-        course.status = CourseStatus.failed
-        course.publish_failure_reason = f"Failed to start publish workflow: {exc}"
-        db.commit()
-        _invalidate_course(str(course_id))
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Failed to start publishing workflow",
-        )
-    db.refresh(course)
-    return course
+    return await course_service.publish(db, course_id, current_user)
 
 
 @router.delete("/{course_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -157,9 +57,5 @@ def delete_course(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_instructor_or_admin),
 ) -> Response:
-    course = _get_course_or_404(db, course_id)
-    _ensure_can_write_course(current_user, course)
-    db.delete(course)
-    db.commit()
-    _invalidate_course(str(course_id))
+    course_service.delete(db, course_id, current_user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

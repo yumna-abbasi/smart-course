@@ -1,136 +1,167 @@
+# SmartCourse — Microservices stack
+# Each service owns its own dedicated database instance (true microservices isolation).
+#
+# Usage:
+#   docker compose up --build          # start everything
+#   docker compose up --build user-service course-service
+#
+# PostgreSQL instances (host ports for local access):
+#   postgres-auth        → 5432   (auth-service)
+#   postgres-users       → 5433   (user-service)
+#   postgres-courses     → 5434   (course-service)
+#   postgres-enrollments → 5435   (enrollment-service)
+#   postgres-progress    → 5436   (progress-service)
+#   postgres-analytics   → 5437   (analytics-service)
+#   postgres-temporal    → 5438   (Temporal internal state only)
+#
+# Inside the Docker network Kafka is reachable at kafka:29092 (PLAINTEXT listener).
+
 services:
-  api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: smartcourse-api
-    command: ["uv", "run", "--no-sync", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
-    environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres:5432/smartcourse
-      S3_ENDPOINT_URL: http://minio:9000
-      S3_ACCESS_KEY_ID: minioadmin
-      S3_SECRET_ACCESS_KEY: minioadmin
-      S3_REGION: us-east-1
-      S3_LESSON_BUCKET: lesson-content
-      JWT_SECRET_KEY: change-me-in-env
-      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: 120
-      REDIS_URL: redis://redis:6379/0
-      MONGODB_URL: mongodb://mongodb:27017/smartcourse
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672//
-      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
-      CELERY_RESULT_BACKEND: rpc://
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      SCHEMA_REGISTRY_URL: http://schema-registry:8081
-      TEMPORAL_SERVER_URL: temporal:7233
-    ports:
-      - "8000:8000"
-    volumes:
-      - ./app:/app/app
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      minio:
-        condition: service_started
-    networks:
-      - smartcourse_net
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
-      interval: 20s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
 
-  analytics-service:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: smartcourse-analytics-service
-    command: ["uv", "run", "--no-sync", "python", "-m", "app.services.analytics_service"]
-    environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres:5432/smartcourse
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      KAFKA_ANALYTICS_GROUP_ID: smartcourse-analytics
-    depends_on:
-      postgres:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
-    networks:
-      - smartcourse_net
-    profiles: ["messaging"]
+  # ── PostgreSQL — one instance per service domain ─────────────────────────
 
-  notification-service:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: smartcourse-notification-service
-    command: ["uv", "run", "--no-sync", "python", "-m", "app.services.notification_service"]
-    environment:
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres:5432/smartcourse
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      KAFKA_NOTIFICATION_GROUP_ID: smartcourse-notifications
-    depends_on:
-      postgres:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
-    networks:
-      - smartcourse_net
-    profiles: ["messaging"]
-
-  celery-worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: smartcourse-celery-worker
-    command: ["uv", "run", "celery", "-A", "app.worker.celery_app", "worker", "--loglevel=info"]
-    environment:
-      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
-      CELERY_RESULT_BACKEND: rpc://
-      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres:5432/smartcourse
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
-    networks:
-      - smartcourse_net
-    profiles: ["workers", "workflows"]
-
-  postgres:
+  postgres-auth:
     image: postgres:16-alpine
-    container_name: smartcourse-postgres
+    container_name: smartcourse-postgres-auth
     environment:
-      POSTGRES_DB: smartcourse
+      POSTGRES_DB: auth_db
       POSTGRES_USER: smartcourse
       POSTGRES_PASSWORD: smartcourse
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_auth_data:/var/lib/postgresql/data
     networks:
       - smartcourse_net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U smartcourse -d smartcourse"]
+      test: ["CMD-SHELL", "pg_isready -U smartcourse -d auth_db"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 15s
 
-  mongodb:
-    image: mongo:7
-    container_name: smartcourse-mongodb
+  postgres-users:
+    image: postgres:16-alpine
+    container_name: smartcourse-postgres-users
+    environment:
+      POSTGRES_DB: users_db
+      POSTGRES_USER: smartcourse
+      POSTGRES_PASSWORD: smartcourse
     ports:
-      - "27017:27017"
+      - "5433:5432"
     volumes:
-      - mongodb_data:/data/db
+      - postgres_users_data:/var/lib/postgresql/data
     networks:
       - smartcourse_net
-    profiles: ["nosql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartcourse -d users_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  postgres-courses:
+    image: postgres:16-alpine
+    container_name: smartcourse-postgres-courses
+    environment:
+      POSTGRES_DB: courses_db
+      POSTGRES_USER: smartcourse
+      POSTGRES_PASSWORD: smartcourse
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_courses_data:/var/lib/postgresql/data
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartcourse -d courses_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  postgres-enrollments:
+    image: postgres:16-alpine
+    container_name: smartcourse-postgres-enrollments
+    environment:
+      POSTGRES_DB: enrollments_db
+      POSTGRES_USER: smartcourse
+      POSTGRES_PASSWORD: smartcourse
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres_enrollments_data:/var/lib/postgresql/data
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartcourse -d enrollments_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  postgres-progress:
+    image: postgres:16-alpine
+    container_name: smartcourse-postgres-progress
+    environment:
+      POSTGRES_DB: progress_db
+      POSTGRES_USER: smartcourse
+      POSTGRES_PASSWORD: smartcourse
+    ports:
+      - "5436:5432"
+    volumes:
+      - postgres_progress_data:/var/lib/postgresql/data
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartcourse -d progress_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  postgres-analytics:
+    image: postgres:16-alpine
+    container_name: smartcourse-postgres-analytics
+    environment:
+      POSTGRES_DB: analytics_db
+      POSTGRES_USER: smartcourse
+      POSTGRES_PASSWORD: smartcourse
+    ports:
+      - "5437:5432"
+    volumes:
+      - postgres_analytics_data:/var/lib/postgresql/data
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartcourse -d analytics_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # Dedicated instance for Temporal's own workflow/history state.
+  postgres-temporal:
+    image: postgres:16-alpine
+    container_name: smartcourse-postgres-temporal
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: temporal
+      POSTGRES_DB: temporal
+    ports:
+      - "5438:5432"
+    volumes:
+      - postgres_temporal_data:/var/lib/postgresql/data
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal -d temporal"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ── Other infrastructure ─────────────────────────────────────────────────
 
   redis:
     image: redis:7-alpine
@@ -147,6 +178,22 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+  mongodb:
+    image: mongo:7
+    container_name: smartcourse-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   minio:
     image: minio/minio:latest
@@ -183,6 +230,8 @@ services:
     ports:
       - "5672:5672"
       - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
     networks:
       - smartcourse_net
     healthcheck:
@@ -191,7 +240,6 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
-    profiles: ["workers", "messaging", "workflows"]
 
   zookeeper:
     image: confluentinc/cp-zookeeper:7.6.1
@@ -203,7 +251,6 @@ services:
       - "2181:2181"
     networks:
       - smartcourse_net
-    profiles: ["messaging"]
 
   kafka:
     image: confluentinc/cp-kafka:7.6.1
@@ -211,18 +258,18 @@ services:
     depends_on:
       - zookeeper
     ports:
-      - "9092:9092"
-      - "29092:29092"
+      - "9092:9092"   # host access
+      - "29092:29092" # inter-container (services use kafka:29092)
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
     networks:
       - smartcourse_net
     healthcheck:
@@ -231,36 +278,19 @@ services:
       timeout: 10s
       retries: 8
       start_period: 40s
-    profiles: ["messaging"]
-
-  schema-registry:
-    image: confluentinc/cp-schema-registry:7.6.1
-    container_name: smartcourse-schema-registry
-    depends_on:
-      kafka:
-        condition: service_healthy
-    ports:
-      - "8081:8081"
-    environment:
-      SCHEMA_REGISTRY_HOST_NAME: schema-registry
-      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
-      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:29092
-    networks:
-      - smartcourse_net
-    profiles: ["messaging"]
 
   temporal:
     image: temporalio/auto-setup:1.26.2
     container_name: smartcourse-temporal
     depends_on:
-      postgres:
+      postgres-temporal:
         condition: service_healthy
     environment:
       DB: postgres12
       DB_PORT: 5432
-      POSTGRES_USER: smartcourse
-      POSTGRES_PWD: smartcourse
-      POSTGRES_SEEDS: postgres
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: temporal
+      POSTGRES_SEEDS: postgres-temporal
       DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/config/dynamicconfig/development-sql.yaml
     ports:
       - "7233:7233"
@@ -268,7 +298,6 @@ services:
       - ./ops/temporal/dynamicconfig:/etc/temporal/config/dynamicconfig:ro
     networks:
       - smartcourse_net
-    profiles: ["workflows"]
 
   temporal-ui:
     image: temporalio/ui:2.30.3
@@ -282,13 +311,483 @@ services:
       - "8088:8080"
     networks:
       - smartcourse_net
-    profiles: ["workflows"]
+
+  # ── Observability stack ──────────────────────────────────────────────────
+
+  # Jaeger all-in-one: receives OTLP/HTTP traces from all services and
+  # serves the trace UI at :16686.
+  jaeger:
+    image: jaegertracing/all-in-one:1.57
+    container_name: smartcourse-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      SPAN_STORAGE_TYPE: memory
+    ports:
+      - "16686:16686"  # Jaeger UI
+      - "4317:4317"    # OTLP gRPC
+      - "4318:4318"    # OTLP HTTP (used by services)
+    networks:
+      - smartcourse_net
+
+  # Prometheus scrapes /metrics from all services.
+  prometheus:
+    image: prom/prometheus:v2.51.2
+    container_name: smartcourse-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.console.libraries=/usr/share/prometheus/console_libraries
+      - --web.console.templates=/usr/share/prometheus/consoles
+      - --web.enable-lifecycle
+    volumes:
+      - ./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - smartcourse_net
+
+  # Grafana visualises metrics (Prometheus) and traces (Jaeger).
+  # Login not required — anonymous Admin access enabled for local dev.
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: smartcourse-grafana
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_FEATURE_TOGGLES_ENABLE: traceqlEditor
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3001:3000"  # avoid conflict with typical React dev server on 3000
+    depends_on:
+      - prometheus
+      - jaeger
+    networks:
+      - smartcourse_net
+
+  # ── Microservices ────────────────────────────────────────────────────────
+
+  user-service:
+    build:
+      context: .
+      dockerfile: services/user-service/Dockerfile
+    container_name: smartcourse-user-service
+    environment:
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-users:5432/users_db
+      JWT_SECRET_KEY: change-me-in-production
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: user-service
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres-users:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8001/health')\""]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    container_name: smartcourse-auth-service
+    environment:
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-auth:5432/auth_db
+      JWT_SECRET_KEY: change-me-in-production
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: "120"
+      USER_SERVICE_URL: http://user-service:8001
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: auth-service
+    ports:
+      - "8006:8006"
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8006/health')\""]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    container_name: smartcourse-api-gateway
+    environment:
+      JWT_SECRET_KEY: change-me-in-production
+      AUTH_SERVICE_URL: http://auth-service:8006
+      USER_SERVICE_URL: http://user-service:8001
+      COURSE_SERVICE_URL: http://course-service:8002
+      ENROLLMENT_SERVICE_URL: http://enrollment-service:8003
+      PROGRESS_SERVICE_URL: http://progress-service:8004
+      ANALYTICS_SERVICE_URL: http://analytics-service:8005
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: api-gateway
+    ports:
+      - "8000:8000"
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+  course-service:
+    build:
+      context: .
+      dockerfile: services/course-service/Dockerfile
+    container_name: smartcourse-course-service
+    environment:
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-courses:5432/courses_db
+      JWT_SECRET_KEY: change-me-in-production
+      TEMPORAL_SERVER_URL: temporal:7233
+      TEMPORAL_TASK_QUEUE: course-publishing
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin
+      S3_REGION: us-east-1
+      S3_LESSON_BUCKET: lesson-content
+      REDIS_URL: redis://redis:6379/0
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: course-service
+    ports:
+      - "8002:8002"
+    depends_on:
+      postgres-courses:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+      minio:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8002/health')\""]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Temporal worker — shares postgres-courses with course-service (reads/writes courses schema).
+  # Must wait for course-service to be healthy so init_db() has already created the courses schema.
+  orchestration-service:
+    build:
+      context: .
+      dockerfile: services/orchestration-service/Dockerfile
+    container_name: smartcourse-orchestration-service
+    environment:
+      TEMPORAL_SERVER_URL: temporal:7233
+      TEMPORAL_TASK_QUEUE: course-publishing
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: rpc://
+      CELERY_TASK_TIMEOUT_SECONDS: "300"
+      S3_LESSON_BUCKET: lesson-content
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin
+      S3_REGION: us-east-1
+      USER_SERVICE_URL: http://user-service:8001
+      COURSE_SERVICE_URL: http://course-service:8002
+      PROGRESS_SERVICE_URL: http://progress-service:8004
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: orchestration-service
+      METRICS_PORT: "9093"
+    ports:
+      - "9093:9093"  # Prometheus metrics
+    depends_on:
+      course-service:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - smartcourse_net
+
+  enrollment-service:
+    build:
+      context: .
+      dockerfile: services/enrollment-service/Dockerfile
+    container_name: smartcourse-enrollment-service
+    environment:
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-enrollments:5432/enrollments_db
+      JWT_SECRET_KEY: change-me-in-production
+      COURSE_SERVICE_URL: http://course-service:8002
+      USER_SERVICE_URL: http://user-service:8001
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      REDIS_URL: redis://redis:6379/1
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: enrollment-service
+    ports:
+      - "8003:8003"
+    depends_on:
+      postgres-enrollments:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8003/health')\""]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  progress-service:
+    build:
+      context: .
+      dockerfile: services/progress-service/Dockerfile
+    container_name: smartcourse-progress-service
+    environment:
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-progress:5432/progress_db
+      JWT_SECRET_KEY: change-me-in-production
+      ENROLLMENT_SERVICE_URL: http://enrollment-service:8003
+      USER_SERVICE_URL: http://user-service:8001
+      TEMPORAL_SERVER_URL: temporal:7233
+      TEMPORAL_TASK_QUEUE: course-publishing
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      REDIS_URL: redis://redis:6379/2
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: progress-service
+    ports:
+      - "8004:8004"
+    depends_on:
+      postgres-progress:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8004/health')\""]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  analytics-service:
+    build:
+      context: .
+      dockerfile: services/analytics-service/Dockerfile
+    container_name: smartcourse-analytics-service
+    environment:
+      DATABASE_URL: postgresql://smartcourse:smartcourse@postgres-analytics:5432/analytics_db
+      JWT_SECRET_KEY: change-me-in-production
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_ANALYTICS_GROUP_ID: analytics-service
+      REDIS_URL: redis://redis:6379/3
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: analytics-service
+    ports:
+      - "8005:8005"
+    depends_on:
+      postgres-analytics:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8005/health')\""]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ── Fake SMTP server (aiosmtpd) — prints received emails to stdout ──────────
+  fake-smtp:
+    build:
+      context: services/fake-smtp
+      dockerfile: Dockerfile
+    container_name: smartcourse-fake-smtp
+    ports:
+      - "1025:1025"   # SMTP (accessible from host for manual testing)
+    networks:
+      - smartcourse_net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import smtplib; s=smtplib.SMTP('localhost',1025,timeout=3); s.quit()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    container_name: smartcourse-notification-service
+    environment:
+      MONGODB_URL: mongodb://mongodb:27017
+      MONGODB_DATABASE: smartcourse_notifications
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_NOTIFICATION_GROUP_ID: notification-service-v2
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      SMTP_HOST: fake-smtp
+      SMTP_PORT: "1025"
+      SMTP_FROM: noreply@smartcourse.local
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      OTEL_SERVICE_NAME: notification-service
+      METRICS_PORT: "9091"
+    ports:
+      - "9091:9091"  # Prometheus metrics
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      fake-smtp:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - smartcourse_net
+
+  # ── Orchestration Celery workers (dispatched by Temporal activities) ────────
+
+  # Processes course content snapshots (marks Content rows ready; future: vector store embedding).
+  orchestration-celery-content-worker:
+    build:
+      context: .
+      dockerfile: services/orchestration-service/Dockerfile
+    container_name: smartcourse-orchestration-content-worker
+    command: >
+      celery -A app.worker.celery_app worker
+        --loglevel=info
+        --queues=orchestration.content
+        --concurrency=2
+        --hostname=content-worker@%h
+    environment:
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: rpc://
+      S3_LESSON_BUCKET: lesson-content
+      COURSE_SERVICE_URL: http://course-service:8002
+    depends_on:
+      course-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - smartcourse_net
+
+  # Uploads course content summaries to S3/MinIO.
+  orchestration-celery-s3-worker:
+    build:
+      context: .
+      dockerfile: services/orchestration-service/Dockerfile
+    container_name: smartcourse-orchestration-s3-worker
+    command: >
+      celery -A app.worker.celery_app worker
+        --loglevel=info
+        --queues=orchestration.s3
+        --concurrency=2
+        --hostname=s3-worker@%h
+    environment:
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: rpc://
+      S3_LESSON_BUCKET: lesson-content
+      COURSE_SERVICE_URL: http://course-service:8002
+    depends_on:
+      course-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - smartcourse_net
+
+  # Generates completion certificates and uploads them to S3/MinIO.
+  orchestration-celery-cert-worker:
+    build:
+      context: .
+      dockerfile: services/orchestration-service/Dockerfile
+    container_name: smartcourse-orchestration-cert-worker
+    command: >
+      celery -A app.worker.celery_app worker
+        --loglevel=info
+        --queues=orchestration.certificates
+        --concurrency=2
+        --hostname=cert-worker@%h
+    environment:
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: rpc://
+      S3_LESSON_BUCKET: lesson-content
+      PROGRESS_SERVICE_URL: http://progress-service:8004
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - smartcourse_net
+
 
 volumes:
-  postgres_data:
+  postgres_auth_data:
+  postgres_users_data:
+  postgres_courses_data:
+  postgres_enrollments_data:
+  postgres_progress_data:
+  postgres_analytics_data:
+  postgres_temporal_data:
   mongodb_data:
-  redis_data:
   minio_data:
+  rabbitmq_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
 
 networks:
   smartcourse_net:

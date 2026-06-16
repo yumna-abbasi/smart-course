@@ -1,0 +1,79 @@
+sequenceDiagram
+    autonumber
+
+    actor S as Student
+    participant PS as Progress Service
+    participant PDB as progress_db
+    participant K as Kafka
+    participant NS as Notification Service
+    participant US as User Service
+    participant RMQ as RabbitMQ
+    participant CEL as Celery Workers
+    participant AS as Analytics Service
+    participant ADB as analytics_db
+    participant TW as Temporal Worker
+    participant S3 as S3 Bucket
+
+    rect rgb(230, 241, 251)
+        Note over S,PDB: Student marks course complete
+
+        S->>PS: PUT /progress (completion_percentage=100, status=completed)
+        activate PS
+        PS->>PDB: UPDATE progress SET completion=100%, status='completed', completed_at=now()
+        PDB-->>PS: OK
+        PS-->>S: 200 OK
+        deactivate PS
+    end
+
+    rect rgb(250, 238, 218)
+        Note over PS,K: Event fan-out
+
+        PS->>K: publish CourseCompleted (student_id, course_id, completed_at)
+        K-->>PS: Offset committed
+    end
+
+    rect rgb(225, 215, 245)
+        Note over NS,CEL: Notification Service
+
+        K->>NS: consume CourseCompleted
+        activate NS
+        NS->>US: GET /internal/users/{student_id}
+        US-->>NS: student email
+        NS->>RMQ: dispatch Celery task (send_completion_email)
+        RMQ->>CEL: deliver task to Notification Worker
+        activate CEL
+        CEL->>S: Send course completion email
+        CEL->>RMQ: basic_ack
+        deactivate CEL
+        deactivate NS
+    end
+
+    rect rgb(255, 235, 210)
+        Note over AS,ADB: Analytics Service
+
+        K->>AS: consume CourseCompleted
+        activate AS
+        AS->>ADB: INCREMENT course completion count
+        AS->>ADB: UPDATE course completion rate
+        AS->>ADB: RECORD time taken to complete
+        ADB-->>AS: OK
+        deactivate AS
+    end
+
+    rect rgb(215, 240, 225)
+        Note over PS,S3: Certificate Generation via Temporal
+
+        PS->>TW: start CertificateGenWorkflow (student_id, course_id)
+        activate TW
+        TW->>RMQ: queue certificate generation task
+        RMQ->>CEL: deliver task to Cert Gen Worker
+        activate CEL
+        CEL->>CEL: Generate certificate PDF
+        CEL->>S3: Upload certificate PDF
+        S3-->>CEL: Certificate URL
+        CEL->>PDB: UPDATE progress SET certificate_url = S3 URL
+        PDB-->>CEL: OK
+        CEL->>RMQ: basic_ack
+        deactivate CEL
+        deactivate TW
+    end

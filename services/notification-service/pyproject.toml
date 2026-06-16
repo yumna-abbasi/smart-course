@@ -1,0 +1,18 @@
+[project]
+name = "notification-service"
+version = "0.1.0"
+description = "SmartCourse — Notification Service (Kafka consumer, MongoDB persistence, inline email dispatch)"
+requires-python = ">=3.11"
+dependencies = [
+  "motor>=3.3.0",
+  "pymongo>=4.6.0",
+  "aiokafka",
+  "smartcourse-shared",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["app", "app.core", "app.models", "app.clients"]

@@ -1,0 +1,180 @@
+import uuid
+from pathlib import Path
+from uuid import UUID
+
+from fastapi import HTTPException, UploadFile, status
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.auth import CurrentUser, UserRole
+from app.core.config import settings
+from app.core.storage import ensure_bucket_exists, upload_lesson_file
+from app.models import Lesson
+from app.repository import course as course_repo
+from app.repository import lesson as lesson_repo
+from app.repository import module as module_repo
+from app.schemas import LessonRead
+
+
+def _ensure_can_write_course(db: Session, current_user: CurrentUser, course_id: UUID) -> None:
+    if current_user.role == UserRole.admin:
+        return
+    course = course_repo.get_by_id(db, course_id)
+    if course is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    if course.instructor_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only modify lessons for your own courses",
+        )
+
+
+def _get_course_id_for_lesson(db: Session, lesson: Lesson) -> UUID:
+    module = module_repo.get_by_id(db, lesson.module_id)
+    if module is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Lesson module not found")
+    return module.course_id
+
+
+def _safe_filename(filename: str | None) -> str:
+    if not filename:
+        return "upload.bin"
+    return Path(filename).name
+
+
+def _validate_lesson_file(upload: UploadFile) -> None:
+    suffix = Path(_safe_filename(upload.filename)).suffix.lower()
+    if suffix not in {".pdf", ".docx"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only .pdf or .docx file is allowed",
+        )
+
+
+def _store_lesson_file(db: Session, lesson: Lesson, file: UploadFile) -> None:
+    if not file:
+        return
+    ensure_bucket_exists(settings.s3_lesson_bucket)
+    _validate_lesson_file(file)
+    object_key = f"lessons/{lesson.id}/{uuid.uuid4()}-{_safe_filename(file.filename)}"
+    file.file.seek(0, 2)
+    file_size_bytes = file.file.tell()
+    file.file.seek(0)
+    upload_lesson_file(file.file, object_key, file.content_type)
+    lesson_repo.add_content(
+        db,
+        lesson_id=lesson.id,
+        s3_bucket=settings.s3_lesson_bucket,
+        s3_key=object_key,
+        mime_type=file.content_type,
+        file_size_bytes=file_size_bytes,
+    )
+    file.file.close()
+
+
+def get_all(db: Session) -> list[Lesson]:
+    return lesson_repo.get_all(db)
+
+
+def get_by_id(db: Session, lesson_id: UUID) -> Lesson:
+    lesson = lesson_repo.get_by_id(db, lesson_id)
+    if lesson is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
+    return lesson
+
+
+def create(
+    db: Session,
+    course_id: UUID,
+    module_id: UUID,
+    title: str,
+    order_index: int,
+    file: UploadFile,
+    current_user: CurrentUser,
+) -> Lesson:
+    if course_repo.get_by_id(db, course_id) is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid course_id: course not found")
+    mod = module_repo.get_by_id(db, module_id)
+    if mod is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid module_id: module not found")
+    if mod.course_id != course_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="module_id does not belong to the provided course_id",
+        )
+    _ensure_can_write_course(db, current_user, course_id)
+    lesson = lesson_repo.create(db, module_id=module_id, title=title, order_index=order_index)
+    _store_lesson_file(db, lesson, file)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A lesson with this order_index already exists for the module",
+        )
+    db.refresh(lesson)
+    return lesson
+
+
+def update(
+    db: Session,
+    lesson_id: UUID,
+    course_id: UUID | None,
+    module_id: UUID | None,
+    title: str | None,
+    order_index: int | None,
+    file: UploadFile,
+    current_user: CurrentUser,
+) -> Lesson:
+    lesson = lesson_repo.get_by_id(db, lesson_id)
+    if lesson is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
+    _ensure_can_write_course(db, current_user, _get_course_id_for_lesson(db, lesson))
+
+    if (course_id is None) ^ (module_id is None):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="course_id and module_id must be provided together when changing module",
+        )
+    if course_id is not None and module_id is not None:
+        if course_repo.get_by_id(db, course_id) is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid course_id: course not found")
+        mod = module_repo.get_by_id(db, module_id)
+        if mod is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid module_id: module not found")
+        if mod.course_id != course_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="module_id does not belong to the provided course_id",
+            )
+        _ensure_can_write_course(db, current_user, course_id)
+        lesson.module_id = module_id
+
+    changes: dict = {}
+    if title is not None:
+        changes["title"] = title
+    if order_index is not None:
+        changes["order_index"] = order_index
+    for field, value in changes.items():
+        setattr(lesson, field, value)
+
+    _store_lesson_file(db, lesson, file)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A lesson with this order_index already exists for the module",
+        )
+    db.refresh(lesson)
+    return lesson
+
+
+def delete(db: Session, lesson_id: UUID, current_user: CurrentUser) -> None:
+    lesson = lesson_repo.get_by_id(db, lesson_id)
+    if lesson is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
+    _ensure_can_write_course(db, current_user, _get_course_id_for_lesson(db, lesson))
+    lesson_repo.delete(db, lesson)

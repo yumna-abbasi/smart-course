@@ -1,0 +1,24 @@
+[project]
+name = "auth-service"
+version = "0.1.0"
+description = "SmartCourse — Auth Service (registration, login, JWT issuance)"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi",
+  "uvicorn[standard]",
+  "sqlalchemy>=2.0.49",
+  "psycopg2-binary>=2.9.12",
+  "smartcourse-shared",
+  "httpx>=0.27.0",
+  # Observability
+  "opentelemetry-instrumentation-fastapi>=0.45b0",
+  "opentelemetry-instrumentation-sqlalchemy>=0.45b0",
+  "prometheus-fastapi-instrumentator>=7.0.0",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["app", "app.core", "app.models", "app.schemas", "app.api", "app.clients"]

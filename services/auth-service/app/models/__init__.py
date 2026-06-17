@@ -1,3 +1,3 @@
-from app.models.user import Identity, UserRole
+from app.models.identity import Identity, UserRole
 
 __all__ = ["Identity", "UserRole"]

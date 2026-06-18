@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import BackgroundTasks, HTTPException, status
+from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -11,7 +11,18 @@ from app.repository import identity as identity_repo
 from app.schemas import AccessTokenRead, AdminUserCreate, AdminUserUpdate, LoginRequest, UserCreate
 
 
-def register_student(db: Session, background_tasks: BackgroundTasks, payload: UserCreate) -> Identity:
+def _sync_create_profile(db: Session, identity: Identity) -> None:
+    try:
+        create_user_profile(str(identity.id), identity.email, identity.role.value)
+    except Exception as exc:
+        identity_repo.delete(db, identity)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Registration failed: could not initialize user profile",
+        ) from exc
+
+
+def register_student(db: Session, payload: UserCreate) -> Identity:
     try:
         identity = identity_repo.create(db, payload.email, hash_password(payload.password), UserRole.student)
     except IntegrityError:
@@ -20,7 +31,7 @@ def register_student(db: Session, background_tasks: BackgroundTasks, payload: Us
             status_code=status.HTTP_409_CONFLICT,
             detail="User with this email already exists",
         )
-    background_tasks.add_task(create_user_profile, str(identity.id), identity.email, identity.role.value)
+    _sync_create_profile(db, identity)
     return identity
 
 
@@ -34,7 +45,7 @@ def login(db: Session, payload: LoginRequest) -> AccessTokenRead:
     return AccessTokenRead(access_token=access_token, role=identity.role, user=identity)
 
 
-def create_user(db: Session, background_tasks: BackgroundTasks, payload: AdminUserCreate) -> Identity:
+def create_user(db: Session, payload: AdminUserCreate) -> Identity:
     try:
         identity = identity_repo.create(db, payload.email, hash_password(payload.password), payload.role)
     except IntegrityError:
@@ -43,7 +54,7 @@ def create_user(db: Session, background_tasks: BackgroundTasks, payload: AdminUs
             status_code=status.HTTP_409_CONFLICT,
             detail="User with this email already exists",
         )
-    background_tasks.add_task(create_user_profile, str(identity.id), identity.email, identity.role.value)
+    _sync_create_profile(db, identity)
     return identity
 
 
@@ -65,9 +76,15 @@ def update_user(db: Session, user_id: UUID, payload: AdminUserUpdate) -> Identit
         )
 
 
-def delete_user(db: Session, user_id: UUID, background_tasks: BackgroundTasks) -> None:
+def delete_user(db: Session, user_id: UUID) -> None:
     identity = identity_repo.get_by_id(db, user_id)
     if identity is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    try:
+        delete_user_profile(str(user_id))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Deletion failed: could not remove user profile",
+        ) from exc
     identity_repo.delete(db, identity)
-    background_tasks.add_task(delete_user_profile, str(user_id))

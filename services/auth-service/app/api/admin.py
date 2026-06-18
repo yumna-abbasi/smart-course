@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_admin
@@ -15,11 +15,10 @@ router = APIRouter(prefix="/auth/admin", tags=["admin"])
 @router.post("/users", response_model=IdentityRead, status_code=status.HTTP_201_CREATED)
 def create_user(
     payload: AdminUserCreate,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     _: dict = Depends(require_admin),
 ) -> Identity:
-    return identity_service.create_user(db, background_tasks, payload)
+    return identity_service.create_user(db, payload)
 
 
 @router.put("/users/{user_id}", response_model=IdentityRead)
@@ -35,9 +34,8 @@ def update_user(
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(
     user_id: UUID,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     _: dict = Depends(require_admin),
 ) -> Response:
-    identity_service.delete_user(db, user_id, background_tasks)
+    identity_service.delete_user(db, user_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -65,3 +65,14 @@ def mark_content_processed(version_id: str) -> dict:
         )
         response.raise_for_status()
         return response.json()
+
+
+def create_chunks(course_id: str, chunks: list[dict]) -> list[dict]:
+    with httpx.Client() as client:
+        response = client.post(
+            f"{settings.course_service_url}/internal/courses/{course_id}/chunks",
+            json=chunks,
+            timeout=60.0,
+        )
+        response.raise_for_status()
+        return response.json()

@@ -5,10 +5,12 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.models import CourseStatus
+from app.repository import chunk as chunk_repo
 from app.repository import content_version as content_version_repo
 from app.repository import course as course_repo
 from app.repository import lesson as lesson_repo
 from app.repository import module as module_repo
+from app.schemas.course import ContentChunkCreate, ContentChunkRead
 
 
 def get_course(db: Session, course_id: UUID) -> dict:
@@ -131,6 +133,16 @@ def get_content_version(db: Session, version_id: UUID) -> dict:
         "version_number": version.version_number,
         "content_snapshot": version.content_snapshot,
     }
+
+
+def create_chunks(db: Session, course_id: UUID, chunks: list[ContentChunkCreate]) -> list[ContentChunkRead]:
+    rows = chunk_repo.create_chunks(db, chunks)
+    return [ContentChunkRead.model_validate(row) for row in rows]
+
+
+def get_chunks_by_course(db: Session, course_id: UUID) -> list[ContentChunkRead]:
+    rows = chunk_repo.get_chunks_by_course(db, course_id)
+    return [ContentChunkRead.model_validate(row) for row in rows]
 
 
 def mark_content_processed(db: Session, version_id: UUID) -> dict:

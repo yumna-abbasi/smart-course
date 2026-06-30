@@ -32,6 +32,17 @@ class CourseCompletionRateRead(BaseModel):
     completion_rate_percentage: float
 
 
+class AIInteractionUsageRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    course_id: UUID | None
+    total_interactions: int
+    total_qa: int
+    total_answered: int
+    total_generation: int
+    breakdown: dict[str, int]
+
+
 class FailedEventRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

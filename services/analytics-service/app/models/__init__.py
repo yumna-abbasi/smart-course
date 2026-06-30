@@ -1,4 +1,5 @@
 from app.models.analytics import (
+    AIInteractionFact,
     AnalyticsFailedEventLog,
     CompletionFact,
     EnrollmentFact,
@@ -7,6 +8,7 @@ from app.models.analytics import (
 )
 
 __all__ = [
+    "AIInteractionFact",
     "AnalyticsFailedEventLog",
     "CompletionFact",
     "EnrollmentFact",

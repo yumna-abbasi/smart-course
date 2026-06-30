@@ -1,4 +1,5 @@
 from app.schemas.analytics import (
+    AIInteractionUsageRead,
     AnalyticsCountRead,
     CourseCompletionRateRead,
     FailedEventRead,
@@ -7,6 +8,7 @@ from app.schemas.analytics import (
 )
 
 __all__ = [
+    "AIInteractionUsageRead",
     "AnalyticsCountRead",
     "CourseCompletionRateRead",
     "FailedEventRead",

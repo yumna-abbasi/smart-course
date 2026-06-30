@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.auth import CurrentUser, UserRole, get_current_user
 from app.core.database import get_db
 from app.schemas import (
+    AIInteractionUsageRead,
     AnalyticsCountRead,
     CourseCompletionRateRead,
     FailedEventRead,
@@ -79,6 +80,16 @@ def get_course_completion_rate(
 ) -> CourseCompletionRateRead:
     _ensure_can_read(current_user)
     return analytics_service.get_course_completion_rate(db)
+
+
+@router.get("/analytics/ai-usage", response_model=AIInteractionUsageRead)
+def get_ai_usage(
+    course_id: str | None = Query(default=None, description="Filter by course UUID"),
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+) -> AIInteractionUsageRead:
+    _ensure_can_read(current_user)
+    return analytics_service.get_ai_usage(db, course_id)
 
 
 @router.get("/analytics/failed-events", response_model=list[FailedEventRead])

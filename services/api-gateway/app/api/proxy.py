@@ -2,6 +2,7 @@ import logging
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi.responses import StreamingResponse
 
 from app.core.auth import verify_request_auth
 from app.core.routes import resolve_backend
@@ -10,8 +11,11 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Single shared async client — reused across requests for connection pooling
+# Shared client for regular JSON requests
 _client = httpx.AsyncClient(timeout=30.0)
+
+# Longer timeout for AI streaming responses (SSE can take minutes)
+_streaming_client = httpx.AsyncClient(timeout=300.0)
 
 
 @router.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
@@ -39,6 +43,10 @@ async def proxy(request: Request, path: str) -> Response:
     params = dict(request.query_params)
     body = await request.body()
 
+    # SSE streaming: keep the upstream connection open and relay bytes as they arrive
+    if "text/event-stream" in request.headers.get("accept", ""):
+        return _proxy_streaming(request.method, target, headers, params, body)
+
     try:
         upstream = await _client.request(
             method=request.method,
@@ -54,7 +62,10 @@ async def proxy(request: Request, path: str) -> Response:
         logger.error("Timeout calling backend: %s", target)
         raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="Gateway timeout")
 
-    # Forward response — strip hop-by-hop headers
+    # Detect SSE response content-type even when not explicitly requested via Accept
+    if "text/event-stream" in upstream.headers.get("content-type", ""):
+        return _proxy_streaming(request.method, target, headers, params, body)
+
     response_headers = {
         k: v for k, v in upstream.headers.items()
         if k.lower() not in {"transfer-encoding", "connection"}
@@ -64,3 +75,28 @@ async def proxy(request: Request, path: str) -> Response:
         status_code=upstream.status_code,
         headers=response_headers,
     )
+
+
+def _proxy_streaming(
+    method: str,
+    target: str,
+    headers: dict,
+    params: dict,
+    body: bytes,
+) -> StreamingResponse:
+    async def _stream():
+        try:
+            async with _streaming_client.stream(
+                method,
+                target,
+                headers=headers,
+                params=params,
+                content=body,
+            ) as upstream:
+                async for chunk in upstream.aiter_bytes():
+                    yield chunk
+        except Exception:
+            logger.exception("Streaming proxy error for %s", target)
+            yield b"data: [ERROR] Upstream streaming failed.\n\n"
+
+    return StreamingResponse(_stream(), media_type="text/event-stream")

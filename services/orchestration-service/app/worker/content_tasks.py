@@ -2,6 +2,9 @@ import io
 import logging
 
 import boto3
+import pypdf
+from docx import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.clients.course_client import create_chunks, get_content_version, mark_content_processed
 from app.core.config import settings
@@ -31,18 +34,15 @@ def _download_bytes(s3_bucket: str, s3_key: str) -> bytes:
 def _extract_text(content_bytes: bytes, mime_type: str | None) -> str:
     mime = (mime_type or "").lower()
     if mime == _PDF_MIME_TYPE:
-        import pypdf
         reader = pypdf.PdfReader(io.BytesIO(content_bytes))
         return "\n".join(page.extract_text() or "" for page in reader.pages)
     if mime == _DOCX_MIME_TYPE:
-        from docx import Document
         doc = Document(io.BytesIO(content_bytes))
         return "\n".join(para.text for para in doc.paragraphs)
     return content_bytes.decode("utf-8", errors="replace")
 
 
 def _split_into_chunks(text: str) -> list[str]:
-    from langchain_text_splitters import RecursiveCharacterTextSplitter
     splitter = RecursiveCharacterTextSplitter(chunk_size=1500, chunk_overlap=150)
     return splitter.split_text(text)
 

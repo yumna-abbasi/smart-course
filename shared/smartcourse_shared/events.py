@@ -23,6 +23,7 @@ ENROLLMENT_CREATED = "enrollment.created"
 ENROLLMENT_CANCELLED = "enrollment.cancelled"
 PROGRESS_UPDATED = "progress.updated"
 COURSE_COMPLETED = "course.completed"
+AI_INTERACTION_LOGGED = "ai.interaction.logged"
 
 # ---------------------------------------------------------------------------
 # Transport types

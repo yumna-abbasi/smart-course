@@ -34,16 +34,12 @@ class QAState(TypedDict):
     sources: list[dict]
 
 
-def _llm() -> ChatOpenAI:
-    return ChatOpenAI(model=settings.llm_model, openai_api_key=settings.openai_api_key, temperature=0)
-
-
-def _embeddings() -> OpenAIEmbeddings:
-    return OpenAIEmbeddings(model=settings.embedding_model, openai_api_key=settings.openai_api_key)
+_llm = ChatOpenAI(model=settings.llm_model, openai_api_key=settings.openai_api_key, temperature=0)
+_embeddings = OpenAIEmbeddings(model=settings.embedding_model, openai_api_key=settings.openai_api_key)
 
 
 def classify_question(state: QAState) -> dict:
-    response = _llm().invoke([
+    response = _llm.invoke([
         SystemMessage(content=_RELEVANCE_SYSTEM),
         HumanMessage(content=f"Question: {state['question']}"),
     ])
@@ -52,7 +48,7 @@ def classify_question(state: QAState) -> dict:
 
 
 def retrieve_chunks(state: QAState) -> dict:
-    query_vector = _embeddings().embed_query(state["question"])
+    query_vector = _embeddings.embed_query(state["question"])
     chunks = search_similar(query_vector, state["course_id"])
     return {"retrieved_chunks": chunks}
 
@@ -77,7 +73,7 @@ def generate_answer(state: QAState) -> dict:
     context = "\n\n---\n\n".join(
         f"[Excerpt {i + 1}]: {c['chunk_text']}" for i, c in enumerate(chunks)
     )
-    response = _llm().invoke([
+    response = _llm.invoke([
         SystemMessage(content=_ANSWER_SYSTEM),
         HumanMessage(content=f"Course excerpts:\n{context}\n\nStudent question: {state['question']}"),
     ])

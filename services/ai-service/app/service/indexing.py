@@ -12,12 +12,10 @@ logger = logging.getLogger(__name__)
 
 _BATCH_SIZE = 100
 
-
-def _get_embeddings_model() -> OpenAIEmbeddings:
-    return OpenAIEmbeddings(
-        model=settings.embedding_model,
-        openai_api_key=settings.openai_api_key,
-    )
+_embeddings_model = OpenAIEmbeddings(
+    model=settings.embedding_model,
+    openai_api_key=settings.openai_api_key,
+)
 
 
 def index_course(course_id: str) -> int:
@@ -25,8 +23,6 @@ def index_course(course_id: str) -> int:
     if not chunks:
         logger.info("No chunks found for course_id=%s; skipping indexing", course_id)
         return 0
-
-    embeddings_model = _get_embeddings_model()
     total_indexed = 0
 
     for batch_start in range(0, len(chunks), _BATCH_SIZE):
@@ -34,7 +30,7 @@ def index_course(course_id: str) -> int:
         texts = [c["chunk_text"] for c in batch]
 
         try:
-            vectors = embeddings_model.embed_documents(texts)
+            vectors = _embeddings_model.embed_documents(texts)
         except Exception:
             logger.exception(
                 "Embedding API failed for course_id=%s batch starting at %d",

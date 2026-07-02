@@ -30,13 +30,12 @@ _PROMPTS: dict[str, str] = {
 }
 
 
-def _llm() -> ChatOpenAI:
-    return ChatOpenAI(
-        model=settings.llm_model,
-        openai_api_key=settings.openai_api_key,
-        temperature=0.7,
-        streaming=True,
-    )
+_llm = ChatOpenAI(
+    model=settings.llm_model,
+    openai_api_key=settings.openai_api_key,
+    temperature=0.7,
+    streaming=True,
+)
 
 
 def _build_content_context(chunks: list[dict], module_id: str | None) -> str:
@@ -67,8 +66,7 @@ async def stream_generation(
         num_questions=num_questions
     )
 
-    llm = _llm()
-    async for token in llm.astream([
+    async for token in _llm.astream([
         SystemMessage(content=system_prompt),
         HumanMessage(content=f"Course material:\n\n{context}"),
     ]):

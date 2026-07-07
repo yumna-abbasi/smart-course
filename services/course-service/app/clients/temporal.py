@@ -28,6 +28,34 @@ async def start_course_publishing_workflow(
     )
 
 
+async def start_asset_reprocessing_workflow(
+    *,
+    course_id: UUID,
+    lesson_id: UUID,
+    module_id: UUID,
+    asset_id: UUID,
+    s3_bucket: str,
+    s3_key: str,
+    mime_type: str | None,
+    workflow_id: str,
+) -> None:
+    client = await get_client()
+    await client.start_workflow(
+        "AssetReprocessingWorkflow",
+        args=[{
+            "course_id": str(course_id),
+            "lesson_id": str(lesson_id),
+            "module_id": str(module_id),
+            "asset_id": str(asset_id),
+            "s3_bucket": s3_bucket,
+            "s3_key": s3_key,
+            "mime_type": mime_type,
+        }],
+        id=workflow_id,
+        task_queue=settings.temporal_task_queue,
+    )
+
+
 async def start_course_completion_workflow(
     *,
     enrollment_id: UUID,

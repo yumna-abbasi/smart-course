@@ -28,7 +28,7 @@ async def create_lesson(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_instructor_or_admin),
 ) -> Lesson:
-    return lesson_service.create(db, course_id, module_id, title, order_index, file, current_user)
+    return await lesson_service.create(db, course_id, module_id, title, order_index, file, current_user)
 
 
 @router.get("/{lesson_id}", response_model=LessonRead)
@@ -37,7 +37,7 @@ def get_lesson_by_id(lesson_id: UUID, db: Session = Depends(get_db)) -> Lesson:
 
 
 @router.put("/{lesson_id}", response_model=LessonRead)
-def update_lesson(
+async def update_lesson(
     lesson_id: UUID,
     course_id: UUID | None = Form(default=None, examples=[""]),
     module_id: UUID | None = Form(default=None, examples=[""]),
@@ -47,7 +47,7 @@ def update_lesson(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_instructor_or_admin),
 ) -> Lesson:
-    return lesson_service.update(db, lesson_id, course_id, module_id, title, order_index, file, current_user)
+    return await lesson_service.update(db, lesson_id, course_id, module_id, title, order_index, file, current_user)
 
 
 @router.delete("/{lesson_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -18,7 +18,6 @@ from app.api.internal import router as internal_router  # noqa: E402
 from app.clients.indexing_consumer import run_indexing_consumer  # noqa: E402
 from app.core.cache import connect_redis, disconnect_redis  # noqa: E402
 from app.core.database import engine, init_db  # noqa: E402
-from app.core.vector_store import init_collection  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +25,6 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    init_collection()
     connect_redis()
     consumer_task = asyncio.create_task(run_indexing_consumer())
     try:

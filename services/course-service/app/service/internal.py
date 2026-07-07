@@ -136,6 +136,10 @@ def get_content_version(db: Session, version_id: UUID) -> dict:
 
 
 def create_chunks(db: Session, course_id: UUID, chunks: list[ContentChunkCreate]) -> list[ContentChunkRead]:
+    # Reprocessing an asset (edit, retry) must not hit the (asset_id, chunk_index) unique constraint.
+    asset_ids = {chunk.asset_id for chunk in chunks}
+    for asset_id in asset_ids:
+        chunk_repo.delete_chunks_by_asset(db, asset_id)
     rows = chunk_repo.create_chunks(db, chunks)
     return [ContentChunkRead.model_validate(row) for row in rows]
 
@@ -143,6 +147,12 @@ def create_chunks(db: Session, course_id: UUID, chunks: list[ContentChunkCreate]
 def get_chunks_by_course(db: Session, course_id: UUID) -> list[ContentChunkRead]:
     rows = chunk_repo.get_chunks_by_course(db, course_id)
     return [ContentChunkRead.model_validate(row) for row in rows]
+
+
+def mark_content_ready(db: Session, content_id: UUID) -> dict:
+    lesson_repo.mark_content_ready(db, content_id)
+    db.commit()
+    return {"content_id": str(content_id), "status": "ready"}
 
 
 def mark_content_processed(db: Session, version_id: UUID) -> dict:

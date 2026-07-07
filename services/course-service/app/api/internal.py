@@ -80,3 +80,8 @@ def create_chunks(
 @router.get("/courses/{course_id}/chunks", include_in_schema=False)
 def get_chunks(course_id: UUID, db: Session = Depends(get_db)) -> list[ContentChunkRead]:
     return internal_service.get_chunks_by_course(db, course_id)
+
+
+@router.patch("/contents/{content_id}/mark-ready", include_in_schema=False)
+def mark_content_ready(content_id: UUID, db: Session = Depends(get_db)) -> dict:
+    return internal_service.mark_content_ready(db, content_id)

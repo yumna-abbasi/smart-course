@@ -47,6 +47,43 @@ def _split_into_chunks(text: str) -> list[str]:
     return splitter.split_text(text)
 
 
+def _process_asset(
+    course_id: str,
+    lesson_id: str,
+    module_id: str,
+    asset_id: str,
+    s3_bucket: str,
+    s3_key: str,
+    mime_type: str | None,
+) -> int:
+    """Extract, chunk, and persist one asset's content. Returns chunks indexed.
+
+    create_chunks() replaces any existing chunks for this asset_id, so calling
+    this again for the same asset (retry, or a post-publish content edit) is safe.
+    """
+    raw_bytes = _download_bytes(s3_bucket, s3_key)
+    text = _extract_text(raw_bytes, mime_type)
+    chunk_texts = _split_into_chunks(text)
+    if not chunk_texts:
+        return 0
+
+    chunks_payload = [
+        {
+            "asset_id": asset_id,
+            "chunk_index": idx,
+            "chunk_text": chunk,
+            "chunk_metadata": {
+                "lesson_id": lesson_id,
+                "module_id": module_id,
+                "course_id": course_id,
+            },
+        }
+        for idx, chunk in enumerate(chunk_texts)
+    ]
+    create_chunks(course_id, chunks_payload)
+    return len(chunk_texts)
+
+
 @celery_app.task(name="process_course_content", bind=True, max_retries=3, default_retry_delay=30)
 def process_course_content(self, course_id: str, content_version_id: str) -> dict:
     try:
@@ -58,38 +95,24 @@ def process_course_content(self, course_id: str, content_version_id: str) -> dic
                 lesson_id = lesson["id"]
                 for content_item in lesson.get("contents", []):
                     asset_id = content_item["id"]
-                    s3_bucket = content_item["s3_bucket"]
-                    s3_key = content_item["s3_key"]
-                    mime_type = content_item.get("mime_type")
-
                     try:
-                        raw_bytes = _download_bytes(s3_bucket, s3_key)
-                        text = _extract_text(raw_bytes, mime_type)
-                        chunk_texts = _split_into_chunks(text)
+                        count = _process_asset(
+                            course_id,
+                            lesson_id,
+                            module["id"],
+                            asset_id,
+                            content_item["s3_bucket"],
+                            content_item["s3_key"],
+                            content_item.get("mime_type"),
+                        )
                     except Exception:
                         logger.exception(
-                            "Text extraction failed: asset_id=%s s3_key=%s", asset_id, s3_key
+                            "Text extraction failed: asset_id=%s s3_key=%s",
+                            asset_id,
+                            content_item["s3_key"],
                         )
                         continue
-
-                    if not chunk_texts:
-                        continue
-
-                    chunks_payload = [
-                        {
-                            "asset_id": asset_id,
-                            "chunk_index": idx,
-                            "chunk_text": chunk,
-                            "chunk_metadata": {
-                                "lesson_id": lesson_id,
-                                "module_id": module["id"],
-                                "course_id": course_id,
-                            },
-                        }
-                        for idx, chunk in enumerate(chunk_texts)
-                    ]
-                    create_chunks(course_id, chunks_payload)
-                    logger.info("Indexed %d chunks for asset_id=%s", len(chunk_texts), asset_id)
+                    logger.info("Indexed %d chunks for asset_id=%s", count, asset_id)
 
         result = mark_content_processed(content_version_id)
         logger.info(
@@ -100,4 +123,24 @@ def process_course_content(self, course_id: str, content_version_id: str) -> dic
         return result
     except Exception as exc:
         logger.exception("Content processing failed for course_id=%s", course_id)
+        raise self.retry(exc=exc)
+
+
+@celery_app.task(name="reprocess_asset", bind=True, max_retries=3, default_retry_delay=30)
+def reprocess_asset(
+    self,
+    course_id: str,
+    lesson_id: str,
+    module_id: str,
+    asset_id: str,
+    s3_bucket: str,
+    s3_key: str,
+    mime_type: str | None,
+) -> dict:
+    try:
+        count = _process_asset(course_id, lesson_id, module_id, asset_id, s3_bucket, s3_key, mime_type)
+        logger.info("Reprocessed asset_id=%s: %d chunks", asset_id, count)
+        return {"asset_id": asset_id, "chunks_indexed": count}
+    except Exception as exc:
+        logger.exception("Reprocessing failed for asset_id=%s", asset_id)
         raise self.retry(exc=exc)

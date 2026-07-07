@@ -1,40 +1,38 @@
 import logging
 
-from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, PointStruct, VectorParams, Filter, FieldCondition, MatchValue
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.config import settings
+from app.core.database import SessionLocal
+from app.models.chunk_embedding import ChunkEmbedding
 
 logger = logging.getLogger(__name__)
 
-_client: QdrantClient | None = None
 
-
-def get_qdrant() -> QdrantClient:
-    global _client
-    if _client is None:
-        _client = QdrantClient(url=settings.qdrant_url)
-    return _client
-
-
-def init_collection() -> None:
-    client = get_qdrant()
-    existing = {c.name for c in client.get_collections().collections}
-    if settings.qdrant_collection not in existing:
-        client.create_collection(
-            collection_name=settings.qdrant_collection,
-            vectors_config=VectorParams(
-                size=settings.qdrant_vector_size,
-                distance=Distance.COSINE,
-            ),
+def upsert_vectors(records: list[dict]) -> None:
+    if not records:
+        return
+    with SessionLocal() as session:
+        stmt = pg_insert(ChunkEmbedding).values(records)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[ChunkEmbedding.id],
+            set_={
+                "chunk_text": stmt.excluded.chunk_text,
+                "lesson_id": stmt.excluded.lesson_id,
+                "module_id": stmt.excluded.module_id,
+                "embedding": stmt.excluded.embedding,
+            },
         )
-        logger.info("Created Qdrant collection '%s'", settings.qdrant_collection)
-    else:
-        logger.info("Qdrant collection '%s' already exists", settings.qdrant_collection)
+        session.execute(stmt)
+        session.commit()
+    logger.info("Upserted %d chunk embeddings", len(records))
 
 
-def upsert_vectors(points: list[PointStruct]) -> None:
-    get_qdrant().upsert(collection_name=settings.qdrant_collection, points=points)
+def delete_by_asset(asset_id: str) -> None:
+    with SessionLocal() as session:
+        session.execute(delete(ChunkEmbedding).where(ChunkEmbedding.asset_id == asset_id))
+        session.commit()
 
 
 def search_similar(
@@ -43,22 +41,27 @@ def search_similar(
     top_k: int | None = None,
 ) -> list[dict]:
     k = top_k or settings.retrieval_top_k
-    results = get_qdrant().search(
-        collection_name=settings.qdrant_collection,
-        query_vector=query_vector,
-        query_filter=Filter(
-            must=[FieldCondition(key="course_id", match=MatchValue(value=course_id))]
-        ),
-        limit=k,
-        with_payload=True,
-    )
+    distance = ChunkEmbedding.embedding.cosine_distance(query_vector)
+    with SessionLocal() as session:
+        rows = session.execute(
+            select(
+                ChunkEmbedding.chunk_text,
+                ChunkEmbedding.lesson_id,
+                ChunkEmbedding.module_id,
+                ChunkEmbedding.chunk_index,
+                distance.label("distance"),
+            )
+            .where(ChunkEmbedding.course_id == course_id)
+            .order_by(distance)
+            .limit(k)
+        ).all()
     return [
         {
-            "score": hit.score,
-            "chunk_text": hit.payload.get("chunk_text", ""),
-            "lesson_id": hit.payload.get("lesson_id"),
-            "module_id": hit.payload.get("module_id"),
-            "chunk_index": hit.payload.get("chunk_index"),
+            "score": 1 - row.distance,
+            "chunk_text": row.chunk_text,
+            "lesson_id": row.lesson_id,
+            "module_id": row.module_id,
+            "chunk_index": row.chunk_index,
         }
-        for hit in results
+        for row in rows
     ]

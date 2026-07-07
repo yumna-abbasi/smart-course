@@ -67,6 +67,16 @@ def mark_content_processed(version_id: str) -> dict:
         return response.json()
 
 
+async def mark_content_ready(content_id: str) -> dict:
+    async with httpx.AsyncClient() as client:
+        response = await client.patch(
+            f"{settings.course_service_url}/internal/contents/{content_id}/mark-ready",
+            timeout=10.0,
+        )
+        response.raise_for_status()
+        return response.json()
+
+
 def create_chunks(course_id: str, chunks: list[dict]) -> list[dict]:
     with httpx.Client() as client:
         response = client.post(

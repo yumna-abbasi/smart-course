@@ -2,11 +2,10 @@ import logging
 import uuid
 
 from langchain_openai import OpenAIEmbeddings
-from qdrant_client.models import PointStruct
 
 from app.clients.course_client import get_chunks_by_course
 from app.core.config import settings
-from app.core.vector_store import upsert_vectors
+from app.core.vector_store import delete_by_asset, upsert_vectors
 
 logger = logging.getLogger(__name__)
 
@@ -39,29 +38,66 @@ def index_course(course_id: str) -> int:
             )
             continue
 
-        points = [
-            PointStruct(
-                id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{c['asset_id']}:{c['chunk_index']}")),
-                vector=vector,
-                payload={
-                    "course_id": course_id,
-                    "asset_id": c.get("asset_id"),
-                    "lesson_id": c.get("chunk_metadata", {}).get("lesson_id") if c.get("chunk_metadata") else None,
-                    "module_id": c.get("chunk_metadata", {}).get("module_id") if c.get("chunk_metadata") else None,
-                    "chunk_index": c["chunk_index"],
-                    "chunk_text": c["chunk_text"],
-                },
-            )
+        records = [
+            {
+                "id": uuid.uuid5(uuid.NAMESPACE_URL, f"{c['asset_id']}:{c['chunk_index']}"),
+                "course_id": course_id,
+                "asset_id": c.get("asset_id"),
+                "lesson_id": c.get("chunk_metadata", {}).get("lesson_id") if c.get("chunk_metadata") else None,
+                "module_id": c.get("chunk_metadata", {}).get("module_id") if c.get("chunk_metadata") else None,
+                "chunk_index": c["chunk_index"],
+                "chunk_text": c["chunk_text"],
+                "embedding": vector,
+            }
             for c, vector in zip(batch, vectors)
         ]
-        upsert_vectors(points)
-        total_indexed += len(points)
+        upsert_vectors(records)
+        total_indexed += len(records)
         logger.info(
             "Indexed batch of %d chunks for course_id=%s (total so far: %d)",
-            len(points),
+            len(records),
             course_id,
             total_indexed,
         )
 
     logger.info("Finished indexing course_id=%s: %d chunks indexed", course_id, total_indexed)
     return total_indexed
+
+
+def reindex_asset(course_id: str, asset_id: str) -> int:
+    """Re-embed one asset's current chunks, replacing any prior embeddings for it.
+
+    Unlike index_course(), this deletes first: if the asset now has fewer chunks
+    than before (e.g. it was edited and re-chunked), stale embeddings for the
+    removed chunk_index values would otherwise never get cleaned up.
+    """
+    chunks = [c for c in get_chunks_by_course(course_id) if c.get("asset_id") == asset_id]
+    delete_by_asset(asset_id)
+
+    if not chunks:
+        logger.info("No chunks found for asset_id=%s; cleared stale embeddings only", asset_id)
+        return 0
+
+    texts = [c["chunk_text"] for c in chunks]
+    try:
+        vectors = _embeddings_model.embed_documents(texts)
+    except Exception:
+        logger.exception("Embedding API failed for asset_id=%s", asset_id)
+        return 0
+
+    records = [
+        {
+            "id": uuid.uuid5(uuid.NAMESPACE_URL, f"{c['asset_id']}:{c['chunk_index']}"),
+            "course_id": course_id,
+            "asset_id": c.get("asset_id"),
+            "lesson_id": c.get("chunk_metadata", {}).get("lesson_id") if c.get("chunk_metadata") else None,
+            "module_id": c.get("chunk_metadata", {}).get("module_id") if c.get("chunk_metadata") else None,
+            "chunk_index": c["chunk_index"],
+            "chunk_text": c["chunk_text"],
+            "embedding": vector,
+        }
+        for c, vector in zip(chunks, vectors)
+    ]
+    upsert_vectors(records)
+    logger.info("Reindexed asset_id=%s: %d chunks", asset_id, len(records))
+    return len(records)

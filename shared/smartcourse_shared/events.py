@@ -24,6 +24,7 @@ ENROLLMENT_CANCELLED = "enrollment.cancelled"
 PROGRESS_UPDATED = "progress.updated"
 COURSE_COMPLETED = "course.completed"
 AI_INTERACTION_LOGGED = "ai.interaction.logged"
+CONTENT_CHUNKS_UPDATED = "content.chunks.updated"
 
 # ---------------------------------------------------------------------------
 # Transport types
@@ -68,6 +69,18 @@ class CoursePublishedPayload:
     instructor_id: str
     title: str
     published_at: str
+
+
+@dataclass(frozen=True)
+class ContentChunksUpdatedPayload:
+    """Payload for ``content.chunks.updated`` — emitted by orchestration-service
+    after a single asset is re-chunked outside the full publish pipeline
+    (e.g. a lesson content edit on an already-published course)."""
+    course_id: str
+    asset_id: str
+    lesson_id: str
+    module_id: str
+    chunks_indexed: int
 
 
 @dataclass(frozen=True)

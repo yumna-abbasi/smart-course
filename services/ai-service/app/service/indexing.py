@@ -101,3 +101,22 @@ def reindex_asset(course_id: str, asset_id: str) -> int:
     upsert_vectors(records)
     logger.info("Reindexed asset_id=%s: %d chunks", asset_id, len(records))
     return len(records)
+
+
+def remove_assets(course_id: str, lesson_id: str, asset_ids: list[str]) -> int:
+    """Purge all embeddings for a deleted lesson's Content rows.
+
+    Chunks no longer exist in course-service (cascade-deleted on lesson delete),
+    so nothing is re-embedded here — this only clears stale vectors. Safe for
+    asset_ids that were never indexed (e.g. deleted while the course was still
+    draft) since delete_by_asset is a DELETE WHERE that matches zero rows.
+    """
+    removed = sum(delete_by_asset(asset_id) for asset_id in asset_ids)
+    logger.info(
+        "Removed embeddings for lesson_id=%s course_id=%s: %d rows across %d asset(s)",
+        lesson_id,
+        course_id,
+        removed,
+        len(asset_ids),
+    )
+    return removed

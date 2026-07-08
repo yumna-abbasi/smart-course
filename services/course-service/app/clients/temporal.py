@@ -56,17 +56,23 @@ async def start_asset_reprocessing_workflow(
     )
 
 
-async def start_course_completion_workflow(
+async def start_asset_removal_workflow(
     *,
-    enrollment_id: UUID,
-    user_id: UUID,
     course_id: UUID,
+    lesson_id: UUID,
+    module_id: UUID,
+    asset_ids: list[UUID],
     workflow_id: str,
 ) -> None:
     client = await get_client()
     await client.start_workflow(
-        "CourseCompletionWorkflow",
-        args=[str(enrollment_id), str(user_id), str(course_id)],
+        "AssetRemovalWorkflow",
+        args=[{
+            "course_id": str(course_id),
+            "lesson_id": str(lesson_id),
+            "module_id": str(module_id),
+            "asset_ids": [str(a) for a in asset_ids],
+        }],
         id=workflow_id,
         task_queue=settings.temporal_task_queue,
     )

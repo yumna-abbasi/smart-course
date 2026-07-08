@@ -143,7 +143,6 @@ class ContentChunkRead(BaseModel):
     asset_id: UUID
     chunk_index: int
     chunk_text: str
-    embedding: list[float] | None
     chunk_metadata: dict | None
     created_at: datetime
 
@@ -154,16 +153,6 @@ class ContentChunkCreate(BaseModel):
     asset_id: UUID
     chunk_index: int
     chunk_text: str
-    embedding: list[float] | None = None
-    chunk_metadata: dict | None = None
-
-
-class ContentChunkUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    chunk_index: int | None = None
-    chunk_text: str | None = None
-    embedding: list[float] | None = None
     chunk_metadata: dict | None = None
 
 

@@ -29,10 +29,11 @@ def upsert_vectors(records: list[dict]) -> None:
     logger.info("Upserted %d chunk embeddings", len(records))
 
 
-def delete_by_asset(asset_id: str) -> None:
+def delete_by_asset(asset_id: str) -> int:
     with SessionLocal() as session:
-        session.execute(delete(ChunkEmbedding).where(ChunkEmbedding.asset_id == asset_id))
+        result = session.execute(delete(ChunkEmbedding).where(ChunkEmbedding.asset_id == asset_id))
         session.commit()
+        return result.rowcount
 
 
 def search_similar(

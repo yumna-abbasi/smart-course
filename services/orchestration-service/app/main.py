@@ -21,6 +21,7 @@ async def run_worker() -> None:
         from temporalio.contrib.opentelemetry import TracingInterceptor
         from temporalio.worker import Worker
 
+        from app.activities.asset_removal import publish_content_chunks_removed_event
         from app.activities.asset_reprocessing import (
             mark_asset_content_ready,
             publish_content_chunks_updated_event,
@@ -36,6 +37,7 @@ async def run_worker() -> None:
             prepare_course_content,
             validate_course_for_publishing,
         )
+        from app.workflows.asset_removal import AssetRemovalWorkflow
         from app.workflows.asset_reprocessing import AssetReprocessingWorkflow
         from app.workflows.course_publishing import CoursePublishingWorkflow
     except Exception:
@@ -52,7 +54,7 @@ async def run_worker() -> None:
             worker = Worker(
                 client,
                 task_queue=settings.temporal_task_queue,
-                workflows=[CoursePublishingWorkflow, AssetReprocessingWorkflow],
+                workflows=[CoursePublishingWorkflow, AssetReprocessingWorkflow, AssetRemovalWorkflow],
                 activities=[
                     validate_course_for_publishing,
                     prepare_course_content,
@@ -63,6 +65,7 @@ async def run_worker() -> None:
                     trigger_reprocess_asset_task,
                     mark_asset_content_ready,
                     publish_content_chunks_updated_event,
+                    publish_content_chunks_removed_event,
                 ],
             )
             logger.info("Temporal worker started on task queue '%s'", settings.temporal_task_queue)

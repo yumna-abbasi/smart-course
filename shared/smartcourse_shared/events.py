@@ -21,10 +21,10 @@ from typing import Any
 COURSE_PUBLISHED = "course.published"
 ENROLLMENT_CREATED = "enrollment.created"
 ENROLLMENT_CANCELLED = "enrollment.cancelled"
-PROGRESS_UPDATED = "progress.updated"
 COURSE_COMPLETED = "course.completed"
 AI_INTERACTION_LOGGED = "ai.interaction.logged"
 CONTENT_CHUNKS_UPDATED = "content.chunks.updated"
+CONTENT_CHUNKS_REMOVED = "content.chunks.removed"
 
 # ---------------------------------------------------------------------------
 # Transport types
@@ -84,6 +84,18 @@ class ContentChunksUpdatedPayload:
 
 
 @dataclass(frozen=True)
+class ContentChunksRemovedPayload:
+    """Payload for ``content.chunks.removed`` — emitted by orchestration-service
+    after a lesson (and its Content/ContentChunk rows) is deleted from an
+    already-published course. Carries a list of asset_ids since a lesson can
+    own multiple Content rows."""
+    course_id: str
+    lesson_id: str
+    module_id: str
+    asset_ids: list[str]
+
+
+@dataclass(frozen=True)
 class EnrollmentCreatedPayload:
     """Payload for ``enrollment.created`` — emitted by enrollment-service."""
     enrollment_id: str
@@ -105,25 +117,9 @@ class EnrollmentCancelledPayload:
 
 
 @dataclass(frozen=True)
-class ProgressUpdatedPayload:
-    """Payload for ``progress.updated`` — emitted by progress-service."""
-    progress_id: str
-    enrollment_id: str
-    user_id: str
-    course_id: str
-    status: str
-    completion_percentage: float
-    completed_at: str | None
-
-
-@dataclass(frozen=True)
 class CourseCompletedPayload:
-    """
-    Payload for ``course.completed`` — emitted by progress-service.
-
-    Carries the same fields as ProgressUpdatedPayload because the completion
-    event is fired on the same state transition that updates progress.
-    """
+    """Payload for ``course.completed`` — emitted by progress-service when a
+    learner's progress reaches the completed state."""
     progress_id: str
     enrollment_id: str
     user_id: str

@@ -1,7 +1,6 @@
 from app.schemas.course import (
     ContentChunkCreate,
     ContentChunkRead,
-    ContentChunkUpdate,
     ContentCreate,
     ContentRead,
     ContentUpdate,
@@ -21,7 +20,6 @@ from app.schemas.course import (
 __all__ = [
     "ContentChunkCreate",
     "ContentChunkRead",
-    "ContentChunkUpdate",
     "ContentCreate",
     "ContentRead",
     "ContentUpdate",

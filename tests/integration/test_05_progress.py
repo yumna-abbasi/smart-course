@@ -87,9 +87,8 @@ def test_other_student_cannot_update_progress(http, ctx):
 def test_complete_course(http, ctx):
     """
     Marking progress as completed triggers:
-    - PROGRESS_UPDATED Kafka event
     - COURSE_COMPLETED Kafka event
-    - CourseCompletionWorkflow via Temporal
+    - generate_certificate Celery task (dispatched directly, no Temporal workflow)
     """
     r = http.put(
         f"{PROGRESS_URL}/progress/{ctx['enrollment_id']}",

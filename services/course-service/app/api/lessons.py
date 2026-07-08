@@ -51,10 +51,10 @@ async def update_lesson(
 
 
 @router.delete("/{lesson_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_lesson(
+async def delete_lesson(
     lesson_id: UUID,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_instructor_or_admin),
 ) -> Response:
-    lesson_service.delete(db, lesson_id, current_user)
+    await lesson_service.delete(db, lesson_id, current_user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

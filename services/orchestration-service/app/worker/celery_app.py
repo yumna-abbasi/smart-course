@@ -21,6 +21,7 @@ celery_app.conf.update(
     task_track_started=True,
     task_routes={
         "process_course_content": {"queue": "orchestration.content"},
+        "reprocess_asset": {"queue": "orchestration.content"},
         "upload_asset_to_s3": {"queue": "orchestration.s3"},
         "generate_certificate": {"queue": "orchestration.certificates"},
     },

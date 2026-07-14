@@ -8,6 +8,7 @@ ROUTE_TABLE: list[tuple[str, str]] = [
     ("/enrollments", settings.enrollment_service_url),
     ("/progress", settings.progress_service_url),
     ("/analytics", settings.analytics_service_url),
+    ("/ai", settings.ai_service_url),
 ]
 
 # (method, path) pairs that bypass JWT verification

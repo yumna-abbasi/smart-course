@@ -8,8 +8,9 @@ from app.core.cache import cache_invalidate_all_analytics
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models import AnalyticsFailedEventLog, CompletionFact, EnrollmentFact
+from app.repository import analytics as analytics_repo
 from app.clients.kafka_consumer import KafkaEventMetadata, consume_events_forever
-from smartcourse_shared.events import COURSE_COMPLETED, ENROLLMENT_CANCELLED, ENROLLMENT_CREATED
+from smartcourse_shared.events import AI_INTERACTION_LOGGED, COURSE_COMPLETED, ENROLLMENT_CANCELLED, ENROLLMENT_CREATED
 from smartcourse_shared.telemetry import get_tracer
 
 logger = logging.getLogger(__name__)
@@ -58,6 +59,22 @@ async def _handle_event(event: dict, metadata: KafkaEventMetadata) -> None:
         return
 
     if event_type == ENROLLMENT_CANCELLED:
+        return
+
+    if event_type == AI_INTERACTION_LOGGED:
+        occurred_at = _parse_timestamp(payload.get("occurred_at"))
+        db = SessionLocal()
+        try:
+            analytics_repo.record_ai_interaction(
+                db,
+                user_id=payload.get("user_id", ""),
+                course_id=payload.get("course_id", ""),
+                interaction_type=payload.get("interaction_type", "unknown"),
+                was_answered=bool(payload.get("was_answered", True)),
+                occurred_at=occurred_at,
+            )
+        finally:
+            db.close()
         return
 
     with tracer.start_as_current_span(
@@ -133,7 +150,7 @@ async def _handle_event(event: dict, metadata: KafkaEventMetadata) -> None:
 async def run_analytics_consumer() -> None:
     logger.info("Starting analytics Kafka consumer")
     await consume_events_forever(
-        topics=(ENROLLMENT_CREATED, ENROLLMENT_CANCELLED, COURSE_COMPLETED),
+        topics=(ENROLLMENT_CREATED, ENROLLMENT_CANCELLED, COURSE_COMPLETED, AI_INTERACTION_LOGGED),
         group_id=settings.kafka_analytics_group_id,
         handler=_handle_event,
         error_handler=_record_failed_event,

@@ -14,7 +14,7 @@ from app.models import EnrollmentStatus, LearnerProgress
 from app.repository import certificate as certificate_repo
 from app.repository import progress as progress_repo
 from app.schemas import CertificateCreate, ProgressRead, ProgressUpdate
-from smartcourse_shared.events import COURSE_COMPLETED, PROGRESS_UPDATED
+from smartcourse_shared.events import COURSE_COMPLETED
 
 logger = logging.getLogger(__name__)
 
@@ -97,12 +97,6 @@ async def update_progress(
             "completion_percentage": progress.completion_percentage,
             "completed_at": progress.completed_at.isoformat() if progress.completed_at else None,
         }
-        await publish_domain_event(
-            event_type=PROGRESS_UPDATED,
-            source_service="progress-service",
-            key=str(progress.enrollment_id),
-            payload=event_payload,
-        )
         if (
             progress.enrollment_status == EnrollmentStatus.completed
             and previous_status != EnrollmentStatus.completed

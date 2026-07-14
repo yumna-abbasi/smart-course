@@ -93,6 +93,12 @@ def get_course_completion_rate(db: Session) -> CourseCompletionRateRead:
     return result
 
 
+def get_ai_usage(db: Session, course_id: str | None) -> "AIInteractionUsageRead":
+    from app.schemas import AIInteractionUsageRead
+    data = analytics_repo.get_ai_usage(db, course_id)
+    return AIInteractionUsageRead(**data)
+
+
 def get_failed_events(db: Session, resolved: bool | None, limit: int) -> list[FailedEventRead]:
     rows = analytics_repo.get_failed_events(db, resolved, limit)
     return [FailedEventRead.model_validate(row) for row in rows]

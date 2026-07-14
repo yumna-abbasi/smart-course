@@ -67,6 +67,19 @@ class AnalyticsFailedEventLog(Base):
     failed_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False, server_default=func.now())
 
 
+class AIInteractionFact(Base):
+    __tablename__ = "ai_interaction_fact"
+    __table_args__ = {"schema": _SCHEMA}
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    course_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    interaction_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    was_answered: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    occurred_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False)
+    recorded_at: Mapped[DateTime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+
+
 class PlatformMetricSnapshot(Base):
     __tablename__ = "platform_metric_snapshot"
     __table_args__ = {"schema": _SCHEMA}

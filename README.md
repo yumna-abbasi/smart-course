@@ -2,6 +2,8 @@
 
 SmartCourse is a microservices backend for an intelligent course delivery platform. This repository contains the full local development stack: HTTP services, async workers, infrastructure, integration tests, and observability tooling.
 
+![SmartCourse System Diagram](docs/system-diagram.jpg)
+
 This README is aligned to the current implementation in `services/` and `docker-compose.yml`. The docs under `docs/` are still useful for domain context, but some of them describe earlier architecture decisions and do not always match the current code exactly.
 
 ## What is in this repo
